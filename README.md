@@ -45,12 +45,12 @@ git init
 git add .
 git commit -m "Site HSC 30"
 git branch -M main
-git remote add origin git@github.com:<toi>/hsc-fr-2026.git
+git remote add origin git@github.com:<toi>/hsc-fr-2027.git
 git push -u origin main
 ```
 Puis sur GitHub : **Settings → Pages → Build and deployment → Source : Deploy from a branch**,
 branche `main`, dossier `/ (root)`. Le site sera disponible sur
-`https://<toi>.github.io/hsc-fr-2026/` au bout d'une minute.
+`https://<toi>.github.io/hsc-fr-2027/` au bout d'une minute.
 
 ## Personnaliser
 
