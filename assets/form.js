@@ -46,7 +46,7 @@
         <label>Moyen de transport
           <select name="${n("transport")}"><option value="">— choisir —</option>${opts}</select>
         </label>
-        <label>Date <input type="date" name="${n("date")}" /></label>
+        <label>Date <input type="date" name="${n("date")}" min="${C.tripDates.min}" max="${C.tripDates.max}" /></label>
       </div>
       <div class="grid trip-fields" hidden>
         <label><span data-lbl="from">Départ</span> <input name="${n("from")}" /></label>
@@ -193,6 +193,14 @@
     if (!data.pseudo || data.pseudo.length < 2) return say("#msg", "Le pseudo est obligatoire.", "err");
     if (!data.password || data.password.length < 4) return say("#msg", "Le mot de passe doit faire au moins 4 caractères.", "err");
     if (!data.days.length) return say("#msg", "Coche au moins un jour de présence.", "err");
+    const fmt = (iso) => new Date(iso + "T12:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+    for (const [key, label] of [["outbound", "aller"], ["return_trip", "retour"]]) {
+      const d = data[key].date;
+      if (d && (d < C.tripDates.min || d > C.tripDates.max))
+        return say("#msg", `La date du trajet ${label} doit être entre le ${fmt(C.tripDates.min)} et le ${fmt(C.tripDates.max)}.`, "err");
+    }
+    if (data.outbound.date && data.return_trip.date && data.return_trip.date < data.outbound.date)
+      return say("#msg", "La date du retour est avant celle de l'aller.", "err");
     const btn = $("#save-btn");
     btn.disabled = true;
     try {

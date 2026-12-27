@@ -21,6 +21,9 @@ window.HSC_CONFIG = {
     website: "https://homestorycup.com/",
   },
 
+  // Dates acceptées pour les trajets aller / retour
+  tripDates: { min: "2027-04-05", max: "2027-04-14" },
+
   // Jours de présence possibles (id = date ISO)
   days: [
     { id: "2027-04-08", label: "Jeu. 8 avril", hint: "groupes A & B" },
