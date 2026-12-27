@@ -1,0 +1,257 @@
+(function () {
+  const C = window.HSC_CONFIG;
+  const DB = window.HSC_DB;
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+
+  let all = [];
+  let leg = "outbound";
+
+  const dayLabel = (id) => (C.days.find((d) => d.id === id) || {}).label || id;
+  const nightLabel = (id) => (C.nights.find((d) => d.id === id) || {}).label || id;
+  const fmtDate = (iso) =>
+    iso ? new Date(iso + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" }) : "";
+  const norm = (s) => String(s || "").trim().toLowerCase();
+  const tIcon = (t) => (TRANSPORTS[t] || {}).icon || "";
+  const tLabel = (t) => (TRANSPORTS[t] || {}).label || "—";
+
+  function mapsLink(trip, isReturn) {
+    const venue = `${C.event.venue}, ${C.event.address}`;
+    const origin = trip.from || (isReturn ? venue : "");
+    const dest = trip.to || (isReturn ? "" : venue);
+    if (!origin || !dest) return "";
+    const url = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(dest)}&travelmode=driving`;
+    return `<a href="${url}" target="_blank" rel="noopener">itinéraire ↗</a>`;
+  }
+
+  // ---------- Filtre ----------
+  function filtered() {
+    const q = norm($("#search").value);
+    if (!q) return all;
+    return all.filter((r) => norm(JSON.stringify(r)).includes(q));
+  }
+
+  // ---------- Stats ----------
+  function renderStats(rows) {
+    const seats = rows.reduce((n, r) => n + (r.outbound?.transport === "voiture" ? Number(r.outbound.seats) || 0 : 0), 0);
+    const byT = {};
+    rows.forEach((r) => r.outbound?.transport && (byT[r.outbound.transport] = (byT[r.outbound.transport] || 0) + 1));
+    const hotels = new Set(rows.map((r) => norm(r.hotel_name)).filter(Boolean)).size;
+    const peak = C.days.map((d) => rows.filter((r) => (r.days || []).includes(d.id)).length);
+    const max = Math.max(0, ...peak);
+    const stat = (v, l) => `<div class="stat"><b>${v}</b><span>${l}</span></div>`;
+    $("#stats").innerHTML =
+      stat(rows.length, "inscrit·e·s") +
+      stat(max, "max. le même jour") +
+      stat(hotels, "logements différents") +
+      stat(seats, "places libres en voiture (aller)") +
+      Object.entries(byT).map(([t, n]) => stat(`${tIcon(t)} ${n}`, tLabel(t).toLowerCase())).join("");
+  }
+
+  // ---------- Présence ----------
+  function renderPresence(rows) {
+    const t = $("#presence");
+    if (!rows.length) { t.innerHTML = `<tr><td class="muted">Personne pour l'instant.</td></tr>`; return; }
+    const head =
+      `<thead><tr><th rowspan="2">Pseudo</th><th colspan="${C.days.length}" class="grp">Jours</th><th colspan="${C.nights.length}" class="grp night">Nuits</th></tr><tr>` +
+      C.days.map((d) => `<th title="${esc(d.hint || "")}">${esc(d.label)}</th>`).join("") +
+      C.nights.map((n) => `<th class="night">${esc(n.label).replace(/\s*→\s*/, "<br>→ ")}</th>`).join("") +
+      `</tr></thead>`;
+    const body = rows
+      .map(
+        (r) =>
+          `<tr><th class="who">${esc(r.pseudo)}</th>` +
+          C.days.map((d) => `<td class="${(r.days || []).includes(d.id) ? "yes" : ""}">${(r.days || []).includes(d.id) ? "✓" : ""}</td>`).join("") +
+          C.nights.map((n) => `<td class="night ${(r.nights || []).includes(n.id) ? "yes" : ""}">${(r.nights || []).includes(n.id) ? "🌙" : ""}</td>`).join("") +
+          `</tr>`
+      )
+      .join("");
+    const foot =
+      `<tfoot><tr><th>Total</th>` +
+      C.days.map((d) => `<td>${rows.filter((r) => (r.days || []).includes(d.id)).length}</td>`).join("") +
+      C.nights.map((n) => `<td class="night">${rows.filter((r) => (r.nights || []).includes(n.id)).length}</td>`).join("") +
+      `</tr></tfoot>`;
+    t.innerHTML = head + `<tbody>${body}</tbody>` + foot;
+  }
+
+  // ---------- Covoiturage ----------
+  function renderCarpool(rows) {
+    const out = [];
+    for (const [key, title] of [["outbound", "Aller"], ["return_trip", "Retour"]]) {
+      const drivers = rows.filter((r) => r[key]?.transport === "voiture");
+      const passengers = rows.filter((r) => r[key]?.transport === "covoit");
+      if (!drivers.length && !passengers.length) continue;
+      const cards = drivers
+        .map((r) => {
+          const t = r[key];
+          const pax = passengers.filter((p) => norm(p[key].driver) === norm(r.pseudo));
+          const seats = Number(t.seats) || 0;
+          const left = Math.max(0, seats - pax.length);
+          return `<div class="mini">
+            <div class="mini-head"><b>🚗 ${esc(r.pseudo)}</b>
+              <span class="badge ${left ? "ok" : ""}">${left} / ${seats} place${seats > 1 ? "s" : ""} libre${left > 1 ? "s" : ""}</span></div>
+            <div>${esc(t.from || "?")} → ${esc(t.to || (key === "outbound" ? "Neuss" : "?"))} ${mapsLink(t, key === "return_trip")}</div>
+            <div class="muted">${esc(fmtDate(t.date))} ${t.dep_time ? "· départ " + esc(t.dep_time) : ""} ${t.arr_time ? "· arrivée ~" + esc(t.arr_time) : ""}</div>
+            ${t.via ? `<div class="muted">via ${esc(t.via)}</div>` : ""}
+            ${pax.length ? `<div>Passagers : ${pax.map((p) => esc(p.pseudo)).join(", ")}</div>` : ""}
+          </div>`;
+        })
+        .join("");
+      const lonely = passengers.filter((p) => !drivers.some((d) => norm(d.pseudo) === norm(p[key].driver)));
+      const seeking = lonely.length
+        ? `<div class="mini seeking"><b>🙋 Cherchent une place</b><ul>${lonely
+            .map((p) => `<li><b>${esc(p.pseudo)}</b>${p[key].from ? " depuis " + esc(p[key].from) : ""}${p[key].date ? ", " + esc(fmtDate(p[key].date)) : ""}${p[key].driver ? ` <span class="muted">(${esc(p[key].driver)})</span>` : ""}</li>`)
+            .join("")}</ul></div>`
+        : "";
+      out.push(`<h3>${title}</h3><div class="minis">${cards}${seeking}</div>`);
+    }
+    $("#carpool").innerHTML = out.join("") || `<p class="muted">Aucun trajet en voiture pour l'instant.</p>`;
+  }
+
+  // ---------- Trajets ----------
+  function renderTrips(rows) {
+    const isReturn = leg === "return_trip";
+    const withTrip = rows.filter((r) => r[leg]?.transport);
+    const without = rows.filter((r) => !r[leg]?.transport);
+    // tri par date puis heure
+    withTrip.sort((a, b) => `${a[leg].date || "9"}${a[leg].dep_time || ""}`.localeCompare(`${b[leg].date || "9"}${b[leg].dep_time || ""}`));
+    const groups = {};
+    withTrip.forEach((r) => (groups[r[leg].transport] ||= []).push(r));
+    let html = Object.keys(TRANSPORTS)
+      .filter((t) => groups[t])
+      .map((t) => {
+        const rowsHtml = groups[t]
+          .map((r) => {
+            const x = r[leg];
+            const details = [
+              x.number && `<span class="tag">${esc(x.number)}</span>`,
+              x.via && `via ${esc(x.via)}`,
+              x.seats != null && t === "voiture" && `${esc(x.seats)} place(s) libre(s)`,
+              x.driver && `avec ${esc(x.driver)}`,
+              x.transfer && `transfert : ${esc(x.transfer)}`,
+              x.notes && `<i>${esc(x.notes)}</i>`,
+            ].filter(Boolean).join(" · ");
+            return `<tr>
+              <th class="who">${esc(r.pseudo)}</th>
+              <td>${esc(fmtDate(x.date))}</td>
+              <td>${esc(x.from || "")}${x.dep_time ? ` <b>${esc(x.dep_time)}</b>` : ""}</td>
+              <td>${esc(x.to || "")}${x.arr_time ? ` <b>${esc(x.arr_time)}</b>` : ""}</td>
+              <td>${details}${t === "voiture" ? " " + mapsLink(x, isReturn) : ""}</td>
+            </tr>`;
+          })
+          .join("");
+        return `<h3>${tIcon(t)} ${esc(tLabel(t))} <span class="muted">(${groups[t].length})</span></h3>
+          <div class="table-wrap"><table class="trips"><thead><tr><th>Pseudo</th><th>Date</th><th>Départ</th><th>Arrivée</th><th>Détails</th></tr></thead><tbody>${rowsHtml}</tbody></table></div>`;
+      })
+      .join("");
+    if (without.length) html += `<p class="muted">Pas encore renseigné : ${without.map((r) => esc(r.pseudo)).join(", ")}</p>`;
+    $("#trips").innerHTML = html || `<p class="muted">Aucun trajet pour l'instant.</p>`;
+  }
+
+  // ---------- Hôtels ----------
+  function renderHotels(rows) {
+    const groups = new Map();
+    rows.forEach((r) => {
+      const k = norm(r.hotel_name) || "";
+      if (!groups.has(k)) groups.set(k, { name: r.hotel_name, address: r.hotel_address, people: [] });
+      const g = groups.get(k);
+      if (!g.address && r.hotel_address) g.address = r.hotel_address;
+      // garde l'orthographe la plus « soignée » (avec majuscules)
+      const caps = (s) => (String(s || "").match(/[A-ZÀ-Ý]/g) || []).length;
+      if (caps(r.hotel_name) > caps(g.name)) g.name = r.hotel_name;
+      g.people.push(r);
+    });
+    const none = groups.get("");
+    groups.delete("");
+    const cards = [...groups.values()]
+      .sort((a, b) => b.people.length - a.people.length)
+      .map((g) => {
+        const q = encodeURIComponent([g.name, g.address].filter(Boolean).join(", "));
+        return `<div class="mini">
+          <div class="mini-head"><b>🏨 ${esc(g.name)}</b><span class="badge">${g.people.length}</span></div>
+          ${g.address ? `<div class="muted">${esc(g.address)} · <a href="https://www.google.com/maps/search/?api=1&query=${q}" target="_blank" rel="noopener">carte ↗</a></div>` : ""}
+          <ul>${g.people
+            .map(
+              (p) =>
+                `<li><b>${esc(p.pseudo)}</b> <span class="muted">${(p.nights || []).length} nuit(s)${
+                  (p.nights || []).length ? " : " + p.nights.map((n) => esc(nightLabel(n))).join(", ") : ""
+                }</span>${p.room_share ? ' <span class="badge ok">cherche coloc</span>' : ""}</li>`
+            )
+            .join("")}</ul>
+        </div>`;
+      })
+      .join("");
+    const share = rows.filter((r) => r.room_share);
+    let html = `<div class="minis">${cards}</div>`;
+    if (share.length) html += `<p>🛏️ Cherchent à partager une chambre : ${share.map((r) => `<b>${esc(r.pseudo)}</b>`).join(", ")}</p>`;
+    if (none) html += `<p class="muted">Logement pas encore renseigné : ${none.people.map((r) => esc(r.pseudo)).join(", ")}</p>`;
+    $("#hotels").innerHTML = cards || none ? html : `<p class="muted">Aucun logement renseigné.</p>`;
+  }
+
+  // ---------- Remarques ----------
+  function renderNotes(rows) {
+    const n = rows.filter((r) => r.notes);
+    $("#notes").innerHTML = n.length
+      ? `<ul class="notes">${n.map((r) => `<li><b>${esc(r.pseudo)}</b> : ${esc(r.notes)}</li>`).join("")}</ul>`
+      : `<p class="muted">Aucune remarque.</p>`;
+  }
+
+  function render() {
+    const rows = filtered();
+    renderStats(rows);
+    renderPresence(rows);
+    renderCarpool(rows);
+    renderTrips(rows);
+    renderHotels(rows);
+    renderNotes(rows);
+  }
+
+  // ---------- Export CSV ----------
+  function exportCsv() {
+    const tripCols = ["transport", "date", "from", "dep_time", "to", "arr_time", "number", "via", "seats", "driver", "transfer", "notes"];
+    const header = [
+      "pseudo",
+      ...C.days.map((d) => "jour " + d.label),
+      ...C.nights.map((n) => "nuit " + n.label),
+      ...tripCols.map((c) => "aller " + c),
+      ...tripCols.map((c) => "retour " + c),
+      "hotel", "adresse hotel", "cherche coloc", "remarques",
+    ];
+    const lines = filtered().map((r) => [
+      r.pseudo,
+      ...C.days.map((d) => ((r.days || []).includes(d.id) ? "x" : "")),
+      ...C.nights.map((n) => ((r.nights || []).includes(n.id) ? "x" : "")),
+      ...tripCols.map((c) => (c === "transport" ? tLabel(r.outbound?.[c]) : r.outbound?.[c] ?? "")),
+      ...tripCols.map((c) => (c === "transport" ? tLabel(r.return_trip?.[c]) : r.return_trip?.[c] ?? "")),
+      r.hotel_name || "", r.hotel_address || "", r.room_share ? "oui" : "", r.notes || "",
+    ]);
+    const csv = [header, ...lines]
+      .map((l) => l.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(";"))
+      .join("\r\n");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" }));
+    a.download = "hsc30-recap.csv";
+    a.click();
+  }
+
+  // ---------- Init ----------
+  $("#search").addEventListener("input", render);
+  $("#csv").addEventListener("click", exportCsv);
+  $$(".tab").forEach((b) =>
+    b.addEventListener("click", () => {
+      $$(".tab").forEach((x) => x.classList.toggle("active", x === b));
+      leg = b.dataset.leg;
+      renderTrips(filtered());
+    })
+  );
+
+  DB.list()
+    .then((rows) => {
+      all = rows || [];
+      render();
+    })
+    .catch((e) => {
+      $("#msg").textContent = "Impossible de charger les données : " + e.message;
+      $("#msg").className = "msg err";
+    });
+})();

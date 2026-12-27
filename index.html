@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>HSC 30 – Qui vient ?</title>
+  <link rel="stylesheet" href="assets/style.css" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎮</text></svg>" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap">
+      <nav>
+        <a href="index.html" class="active">S'inscrire</a>
+        <a href="recap.html">Récapitulatif</a>
+      </nav>
+      <h1><span data-event-name></span> — qui vient ?</h1>
+      <p class="sub" data-event-info></p>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="card" id="lookup">
+      <h2>Déjà inscrit·e ?</h2>
+      <p class="muted">Entre ton pseudo et ton email pour retrouver et modifier ton inscription.</p>
+      <div class="row">
+        <input id="lk-pseudo" placeholder="Pseudo Discord" autocomplete="nickname" />
+        <input id="lk-email" type="email" placeholder="Email" autocomplete="email" />
+        <button type="button" class="btn secondary" id="lk-btn">Retrouver</button>
+      </div>
+      <p class="msg" id="lk-msg"></p>
+    </section>
+
+    <form id="form" class="stack" novalidate>
+      <section class="card">
+        <h2>👤 Qui es-tu ?</h2>
+        <div class="grid">
+          <label>Pseudo Discord *
+            <input name="pseudo" required minlength="2" maxlength="64" placeholder="ex. zerg_rush#1234" autocomplete="nickname" />
+          </label>
+          <label>Email *
+            <input name="email" type="email" required placeholder="toi@exemple.fr" autocomplete="email" />
+            <small>Jamais affiché publiquement : il sert seulement à modifier ton inscription.</small>
+          </label>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>📅 Présence</h2>
+        <h3>Jours où tu es à la HSC</h3>
+        <div class="checks" id="days"></div>
+        <h3>Nuits sur place</h3>
+        <div class="checks" id="nights"></div>
+      </section>
+
+      <section class="card">
+        <h2>🧳 Aller</h2>
+        <div id="outbound"></div>
+      </section>
+
+      <section class="card">
+        <h2>🏠 Retour</h2>
+        <div id="return_trip"></div>
+      </section>
+
+      <section class="card">
+        <h2>🏨 Hébergement</h2>
+        <div class="grid">
+          <label>Hôtel / logement
+            <input name="hotel_name" list="hotels-list" placeholder="ex. Hotel X Neuss, Airbnb, chez un pote…" />
+            <small>Les hôtels déjà indiqués par les autres sont proposés.</small>
+          </label>
+          <label>Adresse
+            <input name="hotel_address" placeholder="Adresse ou ville" />
+          </label>
+          <label class="inline wide">
+            <input type="checkbox" name="room_share" /> Je cherche quelqu'un avec qui partager une chambre
+          </label>
+        </div>
+        <datalist id="hotels-list"></datalist>
+      </section>
+
+      <section class="card">
+        <h2>💬 Autre chose ?</h2>
+        <label>Remarques
+          <textarea name="notes" rows="3" placeholder="Infos utiles pour les autres, envie d'aller au ski, etc."></textarea>
+        </label>
+      </section>
+
+      <div class="actions">
+        <button type="submit" class="btn" id="save-btn">Enregistrer</button>
+        <button type="button" class="btn danger" id="del-btn" hidden>Supprimer mon inscription</button>
+        <p class="msg" id="msg"></p>
+      </div>
+    </form>
+  </main>
+
+  <datalist id="drivers-list"></datalist>
+
+  <script src="assets/config.js"></script>
+  <script src="assets/db.js"></script>
+  <script src="assets/form.js"></script>
+</body>
+</html>

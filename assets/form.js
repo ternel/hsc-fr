@@ -1,0 +1,220 @@
+(function () {
+  const C = window.HSC_CONFIG;
+  const DB = window.HSC_DB;
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const form = $("#form");
+  const KEY = "hsc30-me";
+
+  // ---------- Construction des cases à cocher ----------
+  function renderChecks(target, items, name) {
+    $(target).innerHTML = items
+      .map(
+        (it) => `<label class="check">
+          <input type="checkbox" name="${name}" value="${esc(it.id)}" />
+          <span><b>${esc(it.label)}</b>${it.hint ? `<small>${esc(it.hint)}</small>` : ""}</span>
+        </label>`
+      )
+      .join("");
+  }
+  renderChecks("#days", C.days, "days");
+  renderChecks("#nights", C.nights, "nights");
+
+  // ---------- Bloc trajet (aller / retour) ----------
+  // Libellés selon le moyen de transport
+  const LABELS = {
+    voiture: { from: "Ville de départ", to: "Ville d'arrivée", via: "Itinéraire / villes de passage", viaPh: "ex. Paris → Lille → Bruxelles → Neuss" },
+    covoit: { from: "Lieu de prise en charge", to: "Lieu de dépose", via: "Étapes", viaPh: "" },
+    train: { from: "Gare de départ", to: "Gare d'arrivée", via: "Correspondances", viaPh: "ex. Paris Nord → Köln Hbf (Eurostar), puis RE vers Neuss", number: "N° de train" },
+    avion: { from: "Aéroport de départ", to: "Aéroport d'arrivée", via: "Escales", viaPh: "ex. aucune / via Francfort", number: "N° de vol" },
+    bus: { from: "Gare routière de départ", to: "Arrêt d'arrivée", via: "Correspondances", viaPh: "", number: "Compagnie / n° de ligne" },
+    autre: { from: "Départ", to: "Arrivée", via: "Étapes", viaPh: "", number: "Référence" },
+  };
+  const PH = {
+    outbound: { to: { voiture: "Neuss", train: "ex. Neuss Hbf / Düsseldorf Hbf", avion: "ex. DUS – Düsseldorf", bus: "ex. Düsseldorf ZOB" } },
+    return_trip: { from: { voiture: "Neuss", train: "ex. Neuss Hbf / Düsseldorf Hbf", avion: "ex. DUS – Düsseldorf", bus: "ex. Düsseldorf ZOB" } },
+  };
+
+  function renderTrip(key) {
+    const opts = Object.entries(TRANSPORTS)
+      .map(([v, t]) => `<option value="${v}">${t.icon} ${esc(t.label)}</option>`)
+      .join("");
+    const n = (f) => `${key}.${f}`;
+    $("#" + key).innerHTML = `
+      <div class="grid">
+        <label>Moyen de transport
+          <select name="${n("transport")}"><option value="">— choisir —</option>${opts}</select>
+        </label>
+        <label>Date <input type="date" name="${n("date")}" /></label>
+      </div>
+      <div class="grid trip-fields" hidden>
+        <label><span data-lbl="from">Départ</span> <input name="${n("from")}" /></label>
+        <label><span data-lbl="to">Arrivée</span> <input name="${n("to")}" /></label>
+        <label>Heure de départ <input type="time" name="${n("dep_time")}" /></label>
+        <label>Heure d'arrivée (estimée) <input type="time" name="${n("arr_time")}" /></label>
+        <label data-show="train avion bus autre"><span data-lbl="number">N°</span> <input name="${n("number")}" /></label>
+        <label data-show="voiture">Places libres pour du covoiturage
+          <input type="number" min="0" max="8" name="${n("seats")}" placeholder="0" />
+        </label>
+        <label data-show="covoit">Avec qui ? (conducteur)
+          <input name="${n("driver")}" list="drivers-list" placeholder="Pseudo du conducteur, ou « je cherche »" />
+        </label>
+        <label class="wide" data-show="voiture covoit train avion bus autre"><span data-lbl="via">Étapes</span>
+          <input name="${n("via")}" />
+        </label>
+        <label class="wide" data-show="avion">Transfert aéroport ⇄ Neuss
+          <input name="${n("transfer")}" placeholder="ex. S-Bahn S11 DUS → Neuss, taxi, location de voiture…" />
+        </label>
+        <label class="wide">Remarques sur le trajet
+          <input name="${n("notes")}" placeholder="ex. je peux faire un détour par Liège" />
+        </label>
+      </div>`;
+    const sel = $(`[name="${n("transport")}"]`);
+    sel.addEventListener("change", () => updateTrip(key));
+  }
+
+  function updateTrip(key) {
+    const box = $("#" + key);
+    const t = $(`[name="${key}.transport"]`).value;
+    const fields = $(".trip-fields", box);
+    fields.hidden = !t;
+    if (!t) return;
+    const L = LABELS[t];
+    $$("[data-lbl]", box).forEach((s) => (s.textContent = L[s.dataset.lbl] || s.textContent));
+    $$("[data-show]", box).forEach((el) => (el.hidden = !el.dataset.show.split(" ").includes(t)));
+    $(`[name="${key}.via"]`).placeholder = L.viaPh || "";
+    for (const f of ["from", "to"]) {
+      const ph = PH[key]?.[f]?.[t];
+      $(`[name="${key}.${f}"]`).placeholder = ph || "";
+    }
+  }
+
+  renderTrip("outbound");
+  renderTrip("return_trip");
+  // Par défaut, le retour reprend le moyen de l'aller
+  $('[name="outbound.transport"]').addEventListener("change", (e) => {
+    const r = $('[name="return_trip.transport"]');
+    if (!r.value) { r.value = e.target.value; updateTrip("return_trip"); }
+  });
+
+  // ---------- Lecture / écriture du formulaire ----------
+  function readForm() {
+    const data = { days: [], nights: [], outbound: {}, return_trip: {} };
+    for (const el of form.elements) {
+      if (!el.name) continue;
+      if (el.name === "days" || el.name === "nights") { if (el.checked) data[el.name].push(el.value); continue; }
+      if (el.type === "checkbox") { data[el.name] = el.checked; continue; }
+      const [a, b] = el.name.split(".");
+      if (b) {
+        // on n'enregistre que les champs visibles pour le transport choisi
+        const hidden = el.closest("[hidden]");
+        if (!hidden && el.value.trim() !== "") data[a][b] = el.type === "number" ? Number(el.value) : el.value.trim();
+      } else data[a] = el.value.trim();
+    }
+    return data;
+  }
+
+  function fillForm(p) {
+    form.reset();
+    for (const el of form.elements) {
+      if (!el.name) continue;
+      if (el.name === "days" || el.name === "nights") { el.checked = (p[el.name] || []).includes(el.value); continue; }
+      if (el.type === "checkbox") { el.checked = !!p[el.name]; continue; }
+      const [a, b] = el.name.split(".");
+      const v = b ? (p[a] || {})[b] : p[a];
+      el.value = v ?? "";
+    }
+    updateTrip("outbound");
+    updateTrip("return_trip");
+  }
+
+  // ---------- Messages ----------
+  function say(id, text, type = "ok") {
+    const m = $(id);
+    m.textContent = text;
+    m.className = "msg " + type;
+  }
+
+  // ---------- Suggestions (hôtels, conducteurs) ----------
+  async function loadSuggestions() {
+    try {
+      const rows = await DB.list();
+      const hotels = [...new Set(rows.map((r) => r.hotel_name).filter(Boolean))].sort();
+      $("#hotels-list").innerHTML = hotels.map((h) => `<option value="${esc(h)}">`).join("");
+      const drivers = rows.filter((r) => r.outbound?.transport === "voiture" || r.return_trip?.transport === "voiture");
+      $("#drivers-list").innerHTML = drivers.map((r) => `<option value="${esc(r.pseudo)}">`).join("");
+    } catch (e) {
+      console.warn(e);
+    }
+  }
+
+  // ---------- Retrouver son inscription ----------
+  async function lookup(pseudo, email, silent) {
+    if (!pseudo || !email) return say("#lk-msg", "Indique ton pseudo et ton email.", "err");
+    try {
+      const p = await DB.get(pseudo, email);
+      if (!p) {
+        if (!silent) say("#lk-msg", "Aucune inscription trouvée avec ce pseudo et cet email.", "err");
+        return;
+      }
+      fillForm(p);
+      $("#del-btn").hidden = false;
+      say("#lk-msg", `Inscription de ${p.pseudo} chargée — tu peux la modifier ci-dessous.`);
+    } catch (e) {
+      say("#lk-msg", "Erreur : " + e.message, "err");
+    }
+  }
+
+  $("#lk-btn").addEventListener("click", () => lookup($("#lk-pseudo").value.trim(), $("#lk-email").value.trim()));
+
+  // ---------- Enregistrer ----------
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const data = readForm();
+    if (!data.pseudo || data.pseudo.length < 2) return say("#msg", "Le pseudo est obligatoire.", "err");
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(data.email)) return say("#msg", "L'email n'est pas valide.", "err");
+    if (!data.days.length) return say("#msg", "Coche au moins un jour de présence.", "err");
+    const btn = $("#save-btn");
+    btn.disabled = true;
+    try {
+      const r = await DB.save(data);
+      localStorage.setItem(KEY, JSON.stringify({ pseudo: data.pseudo, email: data.email }));
+      $("#del-btn").hidden = false;
+      say("#msg", r && r.created === false ? "✅ Inscription mise à jour !" : "✅ Inscription enregistrée, à bientôt à Neuss !");
+      $("#msg").insertAdjacentHTML("beforeend", ' <a href="recap.html">Voir le récapitulatif →</a>');
+      loadSuggestions();
+    } catch (err) {
+      say("#msg", "Erreur : " + err.message, "err");
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  // ---------- Supprimer ----------
+  $("#del-btn").addEventListener("click", async () => {
+    const pseudo = form.pseudo.value.trim();
+    const email = form.email.value.trim();
+    if (!confirm(`Supprimer définitivement l'inscription de « ${pseudo} » ?`)) return;
+    try {
+      const ok = await DB.remove(pseudo, email);
+      if (!ok) return say("#msg", "Rien à supprimer (pseudo/email incorrects ?).", "err");
+      localStorage.removeItem(KEY);
+      form.reset();
+      updateTrip("outbound");
+      updateTrip("return_trip");
+      $("#del-btn").hidden = true;
+      say("#msg", "Inscription supprimée.");
+    } catch (err) {
+      say("#msg", "Erreur : " + err.message, "err");
+    }
+  });
+
+  // ---------- Au chargement ----------
+  loadSuggestions();
+  const me = JSON.parse(localStorage.getItem(KEY) || "null");
+  if (me) {
+    $("#lk-pseudo").value = me.pseudo;
+    $("#lk-email").value = me.email;
+    lookup(me.pseudo, me.email, true);
+  }
+})();

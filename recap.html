@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>HSC 30 – Récapitulatif</title>
+  <link rel="stylesheet" href="assets/style.css" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎮</text></svg>" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap">
+      <nav>
+        <a href="index.html">S'inscrire</a>
+        <a href="recap.html" class="active">Récapitulatif</a>
+      </nav>
+      <h1><span data-event-name></span> — récapitulatif</h1>
+      <p class="sub" data-event-info></p>
+    </div>
+  </header>
+
+  <main class="wrap stack">
+    <div class="toolbar">
+      <input id="search" type="search" placeholder="Filtrer par pseudo, ville, hôtel, n° de train…" />
+      <button class="btn secondary" id="csv">Exporter en CSV</button>
+    </div>
+
+    <p class="msg" id="msg"></p>
+
+    <section class="stats" id="stats"></section>
+
+    <section class="card">
+      <h2>📅 Présence</h2>
+      <div class="table-wrap"><table id="presence" class="presence"></table></div>
+    </section>
+
+    <section class="card">
+      <h2>🚗 Covoiturage</h2>
+      <div id="carpool"></div>
+    </section>
+
+    <section class="card">
+      <h2>🧳 Trajets</h2>
+      <div class="tabs" role="tablist">
+        <button class="tab active" data-leg="outbound">Aller</button>
+        <button class="tab" data-leg="return_trip">Retour</button>
+      </div>
+      <div id="trips"></div>
+    </section>
+
+    <section class="card">
+      <h2>🏨 Hébergement</h2>
+      <div id="hotels"></div>
+    </section>
+
+    <section class="card">
+      <h2>💬 Remarques</h2>
+      <div id="notes"></div>
+    </section>
+  </main>
+
+  <script src="assets/config.js"></script>
+  <script src="assets/db.js"></script>
+  <script src="assets/recap.js"></script>
+</body>
+</html>
