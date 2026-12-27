@@ -10,8 +10,8 @@
 //  "mode démo" : les données restent dans le navigateur (localStorage).
 // =====================================================================
 window.HSC_CONFIG = {
-  supabaseUrl: "",
-  supabaseAnonKey: "",
+  supabaseUrl: "https://zjkzwpzcehocynbxlmcz.supabase.co",
+  supabaseAnonKey: "sb_publishable_mFBBtxwmiAgYTpkvperW2w_IZnxulpn",
 
   event: {
     name: "HomeStory Cup 30",
