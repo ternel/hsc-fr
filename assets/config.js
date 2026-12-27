@@ -23,12 +23,10 @@ window.HSC_CONFIG = {
 
   // Jours de présence possibles (id = date ISO)
   days: [
-    { id: "2027-04-07", label: "Mer. 7 avril", hint: "veille" },
     { id: "2027-04-08", label: "Jeu. 8 avril", hint: "groupes A & B" },
     { id: "2027-04-09", label: "Ven. 9 avril", hint: "groupes C & D + soirée" },
     { id: "2027-04-10", label: "Sam. 10 avril", hint: "playoffs" },
     { id: "2027-04-11", label: "Dim. 11 avril", hint: "finale + soirée" },
-    { id: "2027-04-12", label: "Lun. 12 avril", hint: "retour" },
   ],
 
   // Nuits sur place (id = date du soir)

@@ -1,13 +1,18 @@
 -- =====================================================================
 --  HSC 30 – Qui vient ? — schéma Supabase
 --  À coller dans Supabase > SQL Editor > New query, puis "Run".
---  Le script peut être relancé sans risque (idempotent).
+--  Le script peut être relancé sans risque (idempotent), y compris sur
+--  une base créée avec l'ancienne version (email au lieu du mot de passe).
 -- =====================================================================
+
+-- bcrypt pour stocker les mots de passe chiffrés
+create schema if not exists extensions;
+create extension if not exists pgcrypto with schema extensions;
 
 create table if not exists public.participants (
   id            uuid primary key default gen_random_uuid(),
   pseudo        text not null,
-  email         text not null,
+  password_hash text not null,
   days          text[]  not null default '{}',
   nights        text[]  not null default '{}',
   outbound      jsonb   not null default '{}'::jsonb,
@@ -20,17 +25,32 @@ create table if not exists public.participants (
   updated_at    timestamptz not null default now()
 );
 
+-- Migration depuis l'ancienne version (email) : les anciennes inscriptions
+-- n'ont pas de mot de passe et sont supprimées.
+do $$
+begin
+  if exists (select 1 from information_schema.columns
+             where table_schema = 'public' and table_name = 'participants' and column_name = 'email') then
+    delete from public.participants;
+    alter table public.participants drop column email;
+    alter table public.participants add column if not exists password_hash text not null;
+  end if;
+end $$;
+
 create unique index if not exists participants_pseudo_key
   on public.participants (lower(pseudo));
 
 -- La table n'est JAMAIS accessible directement depuis le navigateur :
 -- RLS activé et aucune policy => tout passe par les fonctions ci-dessous.
--- Ainsi les emails ne sont jamais exposés publiquement.
 alter table public.participants enable row level security;
 revoke all on public.participants from anon, authenticated;
 
+-- Anciennes signatures (pseudo + email)
+drop function if exists public.get_participant(text, text);
+drop function if exists public.delete_participant(text, text);
+
 -- ---------------------------------------------------------------------
--- Liste publique (sans les emails) pour la page récapitulative
+-- Liste publique pour la page récapitulative
 -- ---------------------------------------------------------------------
 create or replace function public.list_participants()
 returns table (
@@ -50,24 +70,24 @@ as $$
 $$;
 
 -- ---------------------------------------------------------------------
--- Récupérer sa propre inscription (pseudo + email doivent correspondre)
+-- Récupérer sa propre inscription (pseudo + mot de passe)
 -- ---------------------------------------------------------------------
-create or replace function public.get_participant(p_pseudo text, p_email text)
+create or replace function public.get_participant(p_pseudo text, p_password text)
 returns jsonb
 language sql
 stable
 security definer
 set search_path = public
 as $$
-  select to_jsonb(p) - 'id'
+  select to_jsonb(p) - 'id' - 'password_hash'
   from public.participants p
   where lower(p.pseudo) = lower(trim(p_pseudo))
-    and lower(p.email)  = lower(trim(p_email));
+    and p.password_hash = extensions.crypt(p_password, p.password_hash);
 $$;
 
 -- ---------------------------------------------------------------------
 -- Créer / mettre à jour son inscription
--- Un pseudo déjà pris ne peut être modifié qu'avec le même email.
+-- Un pseudo déjà pris ne peut être modifié qu'avec le bon mot de passe.
 -- ---------------------------------------------------------------------
 create or replace function public.save_participant(p jsonb)
 returns jsonb
@@ -76,17 +96,17 @@ security definer
 set search_path = public
 as $$
 declare
-  v_pseudo text := trim(p->>'pseudo');
-  v_email  text := lower(trim(p->>'email'));
-  v_days   text[] := coalesce(array(select jsonb_array_elements_text(coalesce(p->'days',   '[]'::jsonb))), '{}');
-  v_nights text[] := coalesce(array(select jsonb_array_elements_text(coalesce(p->'nights', '[]'::jsonb))), '{}');
+  v_pseudo   text := trim(p->>'pseudo');
+  v_password text := p->>'password';
+  v_days     text[] := coalesce(array(select jsonb_array_elements_text(coalesce(p->'days',   '[]'::jsonb))), '{}');
+  v_nights   text[] := coalesce(array(select jsonb_array_elements_text(coalesce(p->'nights', '[]'::jsonb))), '{}');
   v_existing public.participants;
 begin
   if v_pseudo is null or length(v_pseudo) < 2 or length(v_pseudo) > 64 then
     raise exception 'Pseudo invalide (2 à 64 caractères).';
   end if;
-  if v_email is null or v_email !~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$' then
-    raise exception 'Adresse email invalide.';
+  if v_password is null or length(v_password) < 4 or length(v_password) > 72 then
+    raise exception 'Mot de passe invalide (4 à 72 caractères).';
   end if;
   if length(p::text) > 20000 then
     raise exception 'Données trop volumineuses.';
@@ -95,8 +115,8 @@ begin
   select * into v_existing from public.participants where lower(pseudo) = lower(v_pseudo);
 
   if found then
-    if lower(v_existing.email) <> v_email then
-      raise exception 'Ce pseudo est déjà inscrit avec un autre email.';
+    if v_existing.password_hash <> extensions.crypt(v_password, v_existing.password_hash) then
+      raise exception 'Ce pseudo est déjà inscrit : mot de passe incorrect.';
     end if;
     update public.participants set
       pseudo        = v_pseudo,
@@ -113,10 +133,10 @@ begin
     return jsonb_build_object('ok', true, 'created', false);
   else
     insert into public.participants
-      (pseudo, email, days, nights, outbound, return_trip,
+      (pseudo, password_hash, days, nights, outbound, return_trip,
        hotel_name, hotel_address, room_share, notes)
     values
-      (v_pseudo, v_email, v_days, v_nights,
+      (v_pseudo, extensions.crypt(v_password, extensions.gen_salt('bf')), v_days, v_nights,
        coalesce(p->'outbound',    '{}'::jsonb),
        coalesce(p->'return_trip', '{}'::jsonb),
        nullif(trim(p->>'hotel_name'), ''),
@@ -131,16 +151,16 @@ $$;
 -- ---------------------------------------------------------------------
 -- Supprimer son inscription
 -- ---------------------------------------------------------------------
-create or replace function public.delete_participant(p_pseudo text, p_email text)
+create or replace function public.delete_participant(p_pseudo text, p_password text)
 returns boolean
 language plpgsql
 security definer
 set search_path = public
 as $$
 begin
-  delete from public.participants
-  where lower(pseudo) = lower(trim(p_pseudo))
-    and lower(email)  = lower(trim(p_email));
+  delete from public.participants p
+  where lower(p.pseudo) = lower(trim(p_pseudo))
+    and p.password_hash = extensions.crypt(p_password, p.password_hash);
   return found;
 end;
 $$;

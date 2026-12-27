@@ -22,10 +22,10 @@
   <main class="wrap">
     <section class="card" id="lookup">
       <h2>Déjà inscrit·e ?</h2>
-      <p class="muted">Entre ton pseudo et ton email pour retrouver et modifier ton inscription.</p>
+      <p class="muted">Entre ton pseudo et ton mot de passe pour retrouver et modifier ton inscription.</p>
       <div class="row">
-        <input id="lk-pseudo" placeholder="Pseudo Discord" autocomplete="nickname" />
-        <input id="lk-email" type="email" placeholder="Email" autocomplete="email" />
+        <input id="lk-pseudo" placeholder="Pseudo Discord" autocomplete="username" />
+        <input id="lk-password" type="password" placeholder="Mot de passe" autocomplete="current-password" />
         <button type="button" class="btn secondary" id="lk-btn">Retrouver</button>
       </div>
       <p class="msg" id="lk-msg"></p>
@@ -36,11 +36,11 @@
         <h2>👤 Qui es-tu ?</h2>
         <div class="grid">
           <label>Pseudo Discord *
-            <input name="pseudo" required minlength="2" maxlength="64" placeholder="ex. zerg_rush#1234" autocomplete="nickname" />
+            <input name="pseudo" required minlength="2" maxlength="64" placeholder="ex. zerg_rush#1234" autocomplete="username" />
           </label>
-          <label>Email *
-            <input name="email" type="email" required placeholder="toi@exemple.fr" autocomplete="email" />
-            <small>Jamais affiché publiquement : il sert seulement à modifier ton inscription.</small>
+          <label>Mot de passe *
+            <input name="password" type="password" required minlength="4" maxlength="72" autocomplete="new-password" />
+            <small>Pour modifier ton inscription plus tard. N'utilise pas ton mot de passe Discord !</small>
           </label>
         </div>
       </section>

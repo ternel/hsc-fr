@@ -109,7 +109,7 @@
         // on n'enregistre que les champs visibles pour le transport choisi
         const hidden = el.closest("[hidden]");
         if (!hidden && el.value.trim() !== "") data[a][b] = el.type === "number" ? Number(el.value) : el.value.trim();
-      } else data[a] = el.value.trim();
+      } else data[a] = el.type === "password" ? el.value : el.value.trim();
     }
     return data;
   }
@@ -149,15 +149,13 @@
   }
 
   // ---------- Retrouver son inscription ----------
-  async function lookup(pseudo, email, silent) {
-    if (!pseudo || !email) return say("#lk-msg", "Indique ton pseudo et ton email.", "err");
+  async function lookup(pseudo, password) {
+    if (!pseudo || !password) return say("#lk-msg", "Indique ton pseudo et ton mot de passe.", "err");
     try {
-      const p = await DB.get(pseudo, email);
-      if (!p) {
-        if (!silent) say("#lk-msg", "Aucune inscription trouvée avec ce pseudo et cet email.", "err");
-        return;
-      }
+      const p = await DB.get(pseudo, password);
+      if (!p) return say("#lk-msg", "Pseudo ou mot de passe incorrect.", "err");
       fillForm(p);
+      form.password.value = password;
       $("#del-btn").hidden = false;
       say("#lk-msg", `Inscription de ${p.pseudo} chargée — tu peux la modifier ci-dessous.`);
     } catch (e) {
@@ -165,20 +163,21 @@
     }
   }
 
-  $("#lk-btn").addEventListener("click", () => lookup($("#lk-pseudo").value.trim(), $("#lk-email").value.trim()));
+  $("#lk-btn").addEventListener("click", () => lookup($("#lk-pseudo").value.trim(), $("#lk-password").value));
+  $("#lk-password").addEventListener("keydown", (e) => e.key === "Enter" && $("#lk-btn").click());
 
   // ---------- Enregistrer ----------
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const data = readForm();
     if (!data.pseudo || data.pseudo.length < 2) return say("#msg", "Le pseudo est obligatoire.", "err");
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(data.email)) return say("#msg", "L'email n'est pas valide.", "err");
+    if (!data.password || data.password.length < 4) return say("#msg", "Le mot de passe doit faire au moins 4 caractères.", "err");
     if (!data.days.length) return say("#msg", "Coche au moins un jour de présence.", "err");
     const btn = $("#save-btn");
     btn.disabled = true;
     try {
       const r = await DB.save(data);
-      localStorage.setItem(KEY, JSON.stringify({ pseudo: data.pseudo, email: data.email }));
+      localStorage.setItem(KEY, JSON.stringify({ pseudo: data.pseudo }));
       $("#del-btn").hidden = false;
       say("#msg", r && r.created === false ? "✅ Inscription mise à jour !" : "✅ Inscription enregistrée, à bientôt à Neuss !");
       $("#msg").insertAdjacentHTML("beforeend", ' <a href="recap.html">Voir le récapitulatif →</a>');
@@ -193,11 +192,11 @@
   // ---------- Supprimer ----------
   $("#del-btn").addEventListener("click", async () => {
     const pseudo = form.pseudo.value.trim();
-    const email = form.email.value.trim();
+    const password = form.password.value;
     if (!confirm(`Supprimer définitivement l'inscription de « ${pseudo} » ?`)) return;
     try {
-      const ok = await DB.remove(pseudo, email);
-      if (!ok) return say("#msg", "Rien à supprimer (pseudo/email incorrects ?).", "err");
+      const ok = await DB.remove(pseudo, password);
+      if (!ok) return say("#msg", "Rien à supprimer (pseudo ou mot de passe incorrect ?).", "err");
       localStorage.removeItem(KEY);
       form.reset();
       updateTrip("outbound");
@@ -212,9 +211,9 @@
   // ---------- Au chargement ----------
   loadSuggestions();
   const me = JSON.parse(localStorage.getItem(KEY) || "null");
-  if (me) {
+  // On ne garde que le pseudo dans le navigateur, jamais le mot de passe.
+  if (me && me.pseudo) {
     $("#lk-pseudo").value = me.pseudo;
-    $("#lk-email").value = me.email;
-    lookup(me.pseudo, me.email, true);
+    if (me.email) localStorage.setItem(KEY, JSON.stringify({ pseudo: me.pseudo }));
   }
 })();

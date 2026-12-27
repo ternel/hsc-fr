@@ -24,31 +24,33 @@
   const load = () => JSON.parse(localStorage.getItem(LS) || "[]");
   const store = (rows) => localStorage.setItem(LS, JSON.stringify(rows));
   const same = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
-  const strip = ({ email, ...rest }) => rest;
+  const strip = ({ password, ...rest }) => rest;
 
+  // Mode démo uniquement : mot de passe comparé en clair dans le navigateur.
   const demo = {
     async list() {
       return load().map(strip).sort((a, b) => a.pseudo.localeCompare(b.pseudo, "fr", { sensitivity: "base" }));
     },
-    async get(pseudo, email) {
-      return load().find((r) => same(r.pseudo, pseudo) && same(r.email, email)) || null;
+    async get(pseudo, password) {
+      const r = load().find((r) => same(r.pseudo, pseudo) && r.password === password);
+      return r ? strip(r) : null;
     },
     async save(p) {
       const pseudo = String(p.pseudo || "").trim();
-      const email = String(p.email || "").trim().toLowerCase();
+      const password = String(p.password || "");
       if (pseudo.length < 2 || pseudo.length > 64) throw new Error("Pseudo invalide (2 à 64 caractères).");
-      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error("Adresse email invalide.");
+      if (password.length < 4 || password.length > 72) throw new Error("Mot de passe invalide (4 à 72 caractères).");
       const rows = load();
       const i = rows.findIndex((r) => same(r.pseudo, pseudo));
-      if (i >= 0 && !same(rows[i].email, email)) throw new Error("Ce pseudo est déjà inscrit avec un autre email.");
-      const row = { ...p, pseudo, email, updated_at: new Date().toISOString() };
+      if (i >= 0 && rows[i].password !== password) throw new Error("Ce pseudo est déjà inscrit : mot de passe incorrect.");
+      const row = { ...p, pseudo, password, updated_at: new Date().toISOString() };
       if (i >= 0) rows[i] = row; else rows.push(row);
       store(rows);
       return { ok: true, created: i < 0 };
     },
-    async remove(pseudo, email) {
+    async remove(pseudo, password) {
       const rows = load();
-      const kept = rows.filter((r) => !(same(r.pseudo, pseudo) && same(r.email, email)));
+      const kept = rows.filter((r) => !(same(r.pseudo, pseudo) && r.password === password));
       store(kept);
       return kept.length !== rows.length;
     },
@@ -56,9 +58,9 @@
 
   const remote = {
     list: () => rpc("list_participants"),
-    get: (pseudo, email) => rpc("get_participant", { p_pseudo: pseudo, p_email: email }),
+    get: (pseudo, password) => rpc("get_participant", { p_pseudo: pseudo, p_password: password }),
     save: (p) => rpc("save_participant", { p }),
-    remove: (pseudo, email) => rpc("delete_participant", { p_pseudo: pseudo, p_email: email }),
+    remove: (pseudo, password) => rpc("delete_participant", { p_pseudo: pseudo, p_password: password }),
   };
 
   window.HSC_DB = { online, ...(online ? remote : demo) };

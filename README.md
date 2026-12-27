@@ -3,7 +3,7 @@
 Petit site statique (hébergé sur GitHub Pages) pour organiser la venue à la
 **HomeStory Cup 30** (8–11 avril 2027, SnowWorld Neuss) :
 
-- `index.html` : inscription (pseudo Discord, email, jours et nuits de présence,
+- `index.html` : inscription (pseudo Discord, mot de passe, jours et nuits de présence,
   trajet aller/retour selon le moyen de transport, hôtel)
 - `recap.html` : récapitulatif (tableau des présences, covoiturage avec places
   libres, trajets par moyen de transport, regroupement par hôtel, export CSV)
@@ -18,8 +18,8 @@ Sécurité :
 - la table `participants` n'est **pas** accessible directement (RLS activé, aucune policy) ;
 - le site passe uniquement par 4 fonctions SQL (`list_participants`, `get_participant`,
   `save_participant`, `delete_participant`) ;
-- la liste publique **ne contient jamais les emails** ;
-- pour modifier ou supprimer une inscription, il faut le bon couple **pseudo + email**.
+- les mots de passe sont stockés **chiffrés (bcrypt)**, jamais en clair, et ne sont jamais renvoyés ;
+- pour modifier ou supprimer une inscription, il faut le bon couple **pseudo + mot de passe**.
 
 > Tant que Supabase n'est pas configuré, le site tourne en **mode démo** :
 > les données restent dans le navigateur (localStorage). Pratique pour tester.
@@ -66,8 +66,15 @@ python3 -m http.server 8000
 ## Administration
 
 Dans Supabase → **Table Editor → participants**, tu vois toutes les inscriptions
-(emails compris) et tu peux corriger ou supprimer une ligne. Pour un export complet :
+et tu peux corriger ou supprimer une ligne. Pour un export complet :
 bouton **Export to CSV**.
+
+Quelqu'un a oublié son mot de passe ? Dans **SQL Editor** :
+```sql
+update public.participants
+set password_hash = extensions.crypt('nouveau-mot-de-passe', extensions.gen_salt('bf'))
+where lower(pseudo) = lower('LePseudo');
+```
 
 ## Structure
 
