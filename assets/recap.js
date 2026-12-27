@@ -55,24 +55,34 @@
   function renderPresence(rows) {
     const t = $("#presence");
     if (!rows.length) { t.innerHTML = `<tr><td class="muted">Personne pour l'instant.</td></tr>`; return; }
+    // Colonnes dans l'ordre chronologique : nuit du 7 au 8, jour 8, nuit du 8 au 9, …
+    // (une nuit a pour id la date du soir : elle vient juste après le jour du même id)
+    const cols = [
+      ...C.days.map((d) => ({ kind: "day", field: "days", id: d.id, sort: d.id + "1", label: d.label, hint: d.hint })),
+      ...C.nights.map((n) => ({ kind: "night", field: "nights", id: n.id, sort: n.id + "2", label: n.label })),
+    ].sort((a, b) => a.sort.localeCompare(b.sort));
+    const has = (r, c) => (r[c.field] || []).includes(c.id);
     const head =
-      `<thead><tr><th rowspan="2">Pseudo</th><th colspan="${C.days.length}" class="grp">Jours</th><th colspan="${C.nights.length}" class="grp night">Nuits</th></tr><tr>` +
-      C.days.map((d) => `<th title="${esc(d.hint || "")}">${esc(d.label)}</th>`).join("") +
-      C.nights.map((n) => `<th class="night">${esc(n.label).replace(/\s*→\s*/, "<br>→ ")}</th>`).join("") +
+      `<thead><tr><th>Pseudo</th>` +
+      cols
+        .map((c) =>
+          c.kind === "day"
+            ? `<th class="day" title="${esc(c.hint || "")}">☀️<br>${esc(c.label)}</th>`
+            : `<th class="night" title="Nuit ${esc(c.label)}">🌙<br>${esc(c.label).replace(/\s*→\s*/, "<br>→ ")}</th>`
+        )
+        .join("") +
       `</tr></thead>`;
     const body = rows
       .map(
         (r) =>
           `<tr><th class="who">${esc(r.pseudo)}${certIcon(r.presence_certainty)}</th>` +
-          C.days.map((d) => `<td class="${(r.days || []).includes(d.id) ? "yes" : ""}">${(r.days || []).includes(d.id) ? "✓" : ""}</td>`).join("") +
-          C.nights.map((n) => `<td class="night ${(r.nights || []).includes(n.id) ? "yes" : ""}">${(r.nights || []).includes(n.id) ? "🌙" : ""}</td>`).join("") +
+          cols.map((c) => `<td class="${c.kind} ${has(r, c) ? "yes" : ""}">${has(r, c) ? (c.kind === "day" ? "✓" : "🌙") : ""}</td>`).join("") +
           `</tr>`
       )
       .join("");
     const foot =
       `<tfoot><tr><th>Total</th>` +
-      C.days.map((d) => `<td>${rows.filter((r) => (r.days || []).includes(d.id)).length}</td>`).join("") +
-      C.nights.map((n) => `<td class="night">${rows.filter((r) => (r.nights || []).includes(n.id)).length}</td>`).join("") +
+      cols.map((c) => `<td class="${c.kind}">${rows.filter((r) => has(r, c)).length}</td>`).join("") +
       `</tr></tfoot>`;
     t.innerHTML = head + `<tbody>${body}</tbody>` + foot;
   }

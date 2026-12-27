@@ -31,7 +31,6 @@ window.HSC_CONFIG = {
 
   // Nuits sur place (id = date du soir)
   nights: [
-    { id: "2027-04-06", label: "Mar. 6 → Mer. 7" },
     { id: "2027-04-07", label: "Mer. 7 → Jeu. 8" },
     { id: "2027-04-08", label: "Jeu. 8 → Ven. 9" },
     { id: "2027-04-09", label: "Ven. 9 → Sam. 10" },
