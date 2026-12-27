@@ -14,6 +14,9 @@
   const norm = (s) => String(s || "").trim().toLowerCase();
   const tIcon = (t) => (TRANSPORTS[t] || {}).icon || "";
   const tLabel = (t) => (TRANSPORTS[t] || {}).label || "—";
+  // Icône de certitude compacte (tableaux, listes)
+  const certIcon = (c) =>
+    CERTAINTY[c] ? ` <span class="cert-icon" title="${esc(CERTAINTY[c].label + " : " + CERTAINTY[c].hint)}">${CERTAINTY[c].icon}</span>` : "";
 
   function mapsLink(trip, isReturn) {
     const venue = `${C.event.venue}, ${C.event.address}`;
@@ -60,7 +63,7 @@
     const body = rows
       .map(
         (r) =>
-          `<tr><th class="who">${esc(r.pseudo)}</th>` +
+          `<tr><th class="who">${esc(r.pseudo)}${certIcon(r.presence_certainty)}</th>` +
           C.days.map((d) => `<td class="${(r.days || []).includes(d.id) ? "yes" : ""}">${(r.days || []).includes(d.id) ? "✓" : ""}</td>`).join("") +
           C.nights.map((n) => `<td class="night ${(r.nights || []).includes(n.id) ? "yes" : ""}">${(r.nights || []).includes(n.id) ? "🌙" : ""}</td>`).join("") +
           `</tr>`
@@ -88,9 +91,9 @@
           const seats = Number(t.seats) || 0;
           const left = Math.max(0, seats - pax.length);
           return `<div class="mini">
-            <div class="mini-head"><b>🚗 ${esc(r.pseudo)}</b>
+            <div class="mini-head"><b>🚗 ${esc(r.pseudo)}${certIcon(t.certainty)}</b>
               <span class="badge ${left ? "ok" : ""}">${left} / ${seats} place${seats > 1 ? "s" : ""} libre${left > 1 ? "s" : ""}</span></div>
-            <div>${esc(t.from || "?")} → ${esc(t.to || (key === "outbound" ? "Neuss" : "?"))} ${mapsLink(t, key === "return_trip")}</div>
+            <div>${esc(t.from || (key === "return_trip" ? "Neuss" : "?"))} → ${esc(t.to || (key === "outbound" ? "Neuss" : "?"))} ${mapsLink(t, key === "return_trip")}</div>
             <div class="muted">${esc(fmtDate(t.date))} ${t.dep_time ? "· départ " + esc(t.dep_time) : ""} ${t.arr_time ? "· arrivée ~" + esc(t.arr_time) : ""}</div>
             ${t.via ? `<div class="muted">via ${esc(t.via)}</div>` : ""}
             ${pax.length ? `<div>Passagers : ${pax.map((p) => esc(p.pseudo)).join(", ")}</div>` : ""}
@@ -100,7 +103,7 @@
       const lonely = passengers.filter((p) => !drivers.some((d) => norm(d.pseudo) === norm(p[key].driver)));
       const seeking = lonely.length
         ? `<div class="mini seeking"><b>🙋 Cherchent une place</b><ul>${lonely
-            .map((p) => `<li><b>${esc(p.pseudo)}</b>${p[key].from ? " depuis " + esc(p[key].from) : ""}${p[key].date ? ", " + esc(fmtDate(p[key].date)) : ""}${p[key].driver ? ` <span class="muted">(${esc(p[key].driver)})</span>` : ""}</li>`)
+            .map((p) => `<li><b>${esc(p.pseudo)}</b>${certIcon(p[key].certainty)}${p[key].from ? " depuis " + esc(p[key].from) : ""}${p[key].date ? ", " + esc(fmtDate(p[key].date)) : ""}${p[key].driver ? ` <span class="muted">(${esc(p[key].driver)})</span>` : ""}</li>`)
             .join("")}</ul></div>`
         : "";
       out.push(`<h3>${title}</h3><div class="minis">${cards}${seeking}</div>`);
@@ -132,7 +135,7 @@
               x.notes && `<i>${esc(x.notes)}</i>`,
             ].filter(Boolean).join(" · ");
             return `<tr>
-              <th class="who">${esc(r.pseudo)}</th>
+              <th class="who">${esc(r.pseudo)}${certIcon(x.certainty)}</th>
               <td>${esc(fmtDate(x.date))}</td>
               <td>${esc(x.from || "")}${x.dep_time ? ` <b>${esc(x.dep_time)}</b>` : ""}</td>
               <td>${esc(x.to || "")}${x.arr_time ? ` <b>${esc(x.arr_time)}</b>` : ""}</td>
@@ -173,7 +176,7 @@
           <ul>${g.people
             .map(
               (p) =>
-                `<li><b>${esc(p.pseudo)}</b> <span class="muted">${(p.nights || []).length} nuit(s)${
+                `<li><b>${esc(p.pseudo)}</b>${certIcon(p.hotel_certainty)} <span class="muted">${(p.nights || []).length} nuit(s)${
                   (p.nights || []).length ? " : " + p.nights.map((n) => esc(nightLabel(n))).join(", ") : ""
                 }</span>${p.room_share ? ' <span class="badge ok">cherche coloc</span>' : ""}</li>`
             )
@@ -208,22 +211,26 @@
 
   // ---------- Export CSV ----------
   function exportCsv() {
-    const tripCols = ["transport", "date", "from", "dep_time", "to", "arr_time", "number", "via", "seats", "driver", "transfer", "notes"];
+    const certTxt = (c) => (CERTAINTY[c] ? CERTAINTY[c].label : "");
+    const tripCols = ["certainty", "transport", "date", "from", "dep_time", "to", "arr_time", "number", "via", "seats", "driver", "transfer", "notes"];
+    const tripVal = (t, c) => (c === "transport" ? tLabel(t?.[c]) : c === "certainty" ? certTxt(t?.[c]) : t?.[c] ?? "");
     const header = [
       "pseudo",
+      "certitude présence",
       ...C.days.map((d) => "jour " + d.label),
       ...C.nights.map((n) => "nuit " + n.label),
       ...tripCols.map((c) => "aller " + c),
       ...tripCols.map((c) => "retour " + c),
-      "hotel", "adresse hotel", "cherche coloc", "remarques",
+      "hotel", "adresse hotel", "certitude hotel", "cherche coloc", "remarques",
     ];
     const lines = filtered().map((r) => [
       r.pseudo,
+      certTxt(r.presence_certainty),
       ...C.days.map((d) => ((r.days || []).includes(d.id) ? "x" : "")),
       ...C.nights.map((n) => ((r.nights || []).includes(n.id) ? "x" : "")),
-      ...tripCols.map((c) => (c === "transport" ? tLabel(r.outbound?.[c]) : r.outbound?.[c] ?? "")),
-      ...tripCols.map((c) => (c === "transport" ? tLabel(r.return_trip?.[c]) : r.return_trip?.[c] ?? "")),
-      r.hotel_name || "", r.hotel_address || "", r.room_share ? "oui" : "", r.notes || "",
+      ...tripCols.map((c) => tripVal(r.outbound, c)),
+      ...tripCols.map((c) => tripVal(r.return_trip, c)),
+      r.hotel_name || "", r.hotel_address || "", certTxt(r.hotel_certainty), r.room_share ? "oui" : "", r.notes || "",
     ]);
     const csv = [header, ...lines]
       .map((l) => l.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(";"))
@@ -235,6 +242,8 @@
   }
 
   // ---------- Init ----------
+  $("#legend").innerHTML =
+    "Certitude : " + Object.values(CERTAINTY).map((c) => `${c.icon} ${esc(c.label)} <small>(${esc(c.hint)})</small>`).join(" · ");
   $("#search").addEventListener("input", render);
   $("#csv").addEventListener("click", exportCsv);
   $$(".tab").forEach((b) =>

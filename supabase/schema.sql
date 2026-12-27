@@ -37,6 +37,11 @@ begin
   end if;
 end $$;
 
+-- Niveau de certitude : 'sur' | 'probable' | 'incertain' (null = non précisé).
+-- Pour les trajets, il est stocké dans le JSON (outbound.certainty, return_trip.certainty).
+alter table public.participants add column if not exists presence_certainty text;
+alter table public.participants add column if not exists hotel_certainty    text;
+
 create unique index if not exists participants_pseudo_key
   on public.participants (lower(pseudo));
 
@@ -48,23 +53,28 @@ revoke all on public.participants from anon, authenticated;
 -- Anciennes signatures (pseudo + email)
 drop function if exists public.get_participant(text, text);
 drop function if exists public.delete_participant(text, text);
+-- Le type de retour change d'une version à l'autre : on la recrée
+drop function if exists public.list_participants();
 
 -- ---------------------------------------------------------------------
 -- Liste publique pour la page récapitulative
 -- ---------------------------------------------------------------------
 create or replace function public.list_participants()
 returns table (
-  pseudo text, days text[], nights text[], outbound jsonb, return_trip jsonb,
-  hotel_name text, hotel_address text, room_share boolean, notes text,
-  updated_at timestamptz
+  pseudo text, days text[], nights text[], presence_certainty text,
+  outbound jsonb, return_trip jsonb,
+  hotel_name text, hotel_address text, hotel_certainty text, room_share boolean,
+  notes text, updated_at timestamptz
 )
 language sql
 stable
 security definer
 set search_path = public
 as $$
-  select p.pseudo, p.days, p.nights, p.outbound, p.return_trip,
-         p.hotel_name, p.hotel_address, p.room_share, p.notes, p.updated_at
+  select p.pseudo, p.days, p.nights, p.presence_certainty,
+         p.outbound, p.return_trip,
+         p.hotel_name, p.hotel_address, p.hotel_certainty, p.room_share,
+         p.notes, p.updated_at
   from public.participants p
   order by lower(p.pseudo);
 $$;
@@ -100,6 +110,8 @@ declare
   v_password text := p->>'password';
   v_days     text[] := coalesce(array(select jsonb_array_elements_text(coalesce(p->'days',   '[]'::jsonb))), '{}');
   v_nights   text[] := coalesce(array(select jsonb_array_elements_text(coalesce(p->'nights', '[]'::jsonb))), '{}');
+  v_presence_c text := case when p->>'presence_certainty' in ('sur', 'probable', 'incertain') then p->>'presence_certainty' end;
+  v_hotel_c    text := case when p->>'hotel_certainty'    in ('sur', 'probable', 'incertain') then p->>'hotel_certainty'    end;
   v_existing public.participants;
 begin
   if v_pseudo is null or length(v_pseudo) < 2 or length(v_pseudo) > 64 then
@@ -122,10 +134,12 @@ begin
       pseudo        = v_pseudo,
       days          = v_days,
       nights        = v_nights,
+      presence_certainty = v_presence_c,
       outbound      = coalesce(p->'outbound',    '{}'::jsonb),
       return_trip   = coalesce(p->'return_trip', '{}'::jsonb),
       hotel_name    = nullif(trim(p->>'hotel_name'), ''),
       hotel_address = nullif(trim(p->>'hotel_address'), ''),
+      hotel_certainty = v_hotel_c,
       room_share    = coalesce((p->>'room_share')::boolean, false),
       notes         = nullif(trim(p->>'notes'), ''),
       updated_at    = now()
@@ -133,14 +147,15 @@ begin
     return jsonb_build_object('ok', true, 'created', false);
   else
     insert into public.participants
-      (pseudo, password_hash, days, nights, outbound, return_trip,
-       hotel_name, hotel_address, room_share, notes)
+      (pseudo, password_hash, days, nights, presence_certainty, outbound, return_trip,
+       hotel_name, hotel_address, hotel_certainty, room_share, notes)
     values
-      (v_pseudo, extensions.crypt(v_password, extensions.gen_salt('bf')), v_days, v_nights,
+      (v_pseudo, extensions.crypt(v_password, extensions.gen_salt('bf')), v_days, v_nights, v_presence_c,
        coalesce(p->'outbound',    '{}'::jsonb),
        coalesce(p->'return_trip', '{}'::jsonb),
        nullif(trim(p->>'hotel_name'), ''),
        nullif(trim(p->>'hotel_address'), ''),
+       v_hotel_c,
        coalesce((p->>'room_share')::boolean, false),
        nullif(trim(p->>'notes'), ''));
     return jsonb_build_object('ok', true, 'created', true);

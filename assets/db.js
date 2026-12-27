@@ -79,6 +79,12 @@ window.TRANSPORTS = {
   autre: { icon: "🧭", label: "Autre" },
 };
 
+window.CERTAINTY = {
+  sur: { icon: "✅", label: "C'est sûr", hint: "réservé / confirmé" },
+  probable: { icon: "🟡", label: "Probable", hint: "c'est ce que j'imagine, ça devrait être ça" },
+  incertain: { icon: "❓", label: "Pas sûr", hint: "je pense, mais rien n'est décidé" },
+};
+
 document.addEventListener("DOMContentLoaded", () => {
   const C = window.HSC_CONFIG;
   document.querySelectorAll("[data-event-name]").forEach((n) => (n.textContent = C.event.name));

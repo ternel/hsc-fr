@@ -41,6 +41,7 @@
       .join("");
     const n = (f) => `${key}.${f}`;
     $("#" + key).innerHTML = `
+      <div class="certainty" data-name="${n("certainty")}"></div>
       <div class="grid">
         <label>Moyen de transport
           <select name="${n("transport")}"><option value="">— choisir —</option>${opts}</select>
@@ -91,6 +92,20 @@
 
   renderTrip("outbound");
   renderTrip("return_trip");
+
+  // ---------- Niveaux de certitude ----------
+  $$(".certainty").forEach((box) => {
+    box.innerHTML =
+      `<span class="certainty-label">Niveau de certitude :</span>` +
+      Object.entries(CERTAINTY)
+        .map(
+          ([v, c]) => `<label class="cert-opt cert-${v}" title="${esc(c.hint)}">
+            <input type="radio" name="${esc(box.dataset.name)}" value="${v}" />
+            <span>${c.icon} ${esc(c.label)}<small>${esc(c.hint)}</small></span>
+          </label>`
+        )
+        .join("");
+  });
   // Par défaut, le retour reprend le moyen de l'aller
   $('[name="outbound.transport"]').addEventListener("change", (e) => {
     const r = $('[name="return_trip.transport"]');
@@ -105,6 +120,10 @@
       if (el.name === "days" || el.name === "nights") { if (el.checked) data[el.name].push(el.value); continue; }
       if (el.type === "checkbox") { data[el.name] = el.checked; continue; }
       const [a, b] = el.name.split(".");
+      if (el.type === "radio") {
+        if (el.checked) { if (b) data[a][b] = el.value; else data[a] = el.value; }
+        continue;
+      }
       if (b) {
         // on n'enregistre que les champs visibles pour le transport choisi
         const hidden = el.closest("[hidden]");
@@ -122,6 +141,7 @@
       if (el.type === "checkbox") { el.checked = !!p[el.name]; continue; }
       const [a, b] = el.name.split(".");
       const v = b ? (p[a] || {})[b] : p[a];
+      if (el.type === "radio") { el.checked = el.value === v; continue; }
       el.value = v ?? "";
     }
     updateTrip("outbound");
