@@ -50,56 +50,128 @@ create unique index if not exists participants_pseudo_key
 alter table public.participants enable row level security;
 revoke all on public.participants from anon, authenticated;
 
--- Anciennes signatures (pseudo + email)
+-- ---------------------------------------------------------------------
+-- Code d'accès partagé
+-- Le code n'est PAS dans ce fichier (le dépôt est public) : il est stocké
+-- chiffré dans app_config. Pour le définir ou le changer, exécute dans
+-- le SQL Editor :   select public.set_access_code('mon-code');
+-- ---------------------------------------------------------------------
+create table if not exists public.app_config (
+  key   text primary key,
+  value text not null
+);
+alter table public.app_config enable row level security;
+revoke all on public.app_config from anon, authenticated;
+
+-- Vérifie le code (insensible à la casse et aux espaces autour)
+create or replace function public.check_access(p_code text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select coalesce(
+    (select c.value = extensions.crypt(lower(trim(coalesce(p_code, ''))), c.value)
+     from public.app_config c where c.key = 'access_code_hash'),
+    false);
+$$;
+
+-- Lève une erreur si le code est mauvais (usage interne)
+create or replace function public.require_access(p_code text)
+returns void
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+begin
+  if not public.check_access(p_code) then
+    raise exception 'Code d''accès incorrect.' using errcode = '28000';
+  end if;
+end;
+$$;
+
+-- Définit / change le code (uniquement depuis le SQL Editor de Supabase)
+create or replace function public.set_access_code(p_code text)
+returns text
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if p_code is null or length(trim(p_code)) < 3 then
+    raise exception 'Code trop court (3 caractères minimum).';
+  end if;
+  insert into public.app_config (key, value)
+  values ('access_code_hash', extensions.crypt(lower(trim(p_code)), extensions.gen_salt('bf')))
+  on conflict (key) do update set value = excluded.value;
+  return 'Code d''accès enregistré.';
+end;
+$$;
+
+-- Anciennes signatures (versions précédentes du site)
 drop function if exists public.get_participant(text, text);
 drop function if exists public.delete_participant(text, text);
--- Le type de retour change d'une version à l'autre : on la recrée
 drop function if exists public.list_participants();
+drop function if exists public.save_participant(jsonb);
+-- Le type de retour peut changer d'une version à l'autre : on la recrée
+drop function if exists public.list_participants(text);
 
 -- ---------------------------------------------------------------------
--- Liste publique pour la page récapitulative
+-- Liste pour la page récapitulative (sans mot de passe)
 -- ---------------------------------------------------------------------
-create or replace function public.list_participants()
+create or replace function public.list_participants(p_code text)
 returns table (
   pseudo text, days text[], nights text[], presence_certainty text,
   outbound jsonb, return_trip jsonb,
   hotel_name text, hotel_address text, hotel_certainty text, room_share boolean,
   notes text, updated_at timestamptz
 )
-language sql
+language plpgsql
 stable
 security definer
 set search_path = public
 as $$
-  select p.pseudo, p.days, p.nights, p.presence_certainty,
-         p.outbound, p.return_trip,
-         p.hotel_name, p.hotel_address, p.hotel_certainty, p.room_share,
-         p.notes, p.updated_at
-  from public.participants p
-  order by lower(p.pseudo);
+begin
+  perform public.require_access(p_code);
+  return query
+    select p.pseudo, p.days, p.nights, p.presence_certainty,
+           p.outbound, p.return_trip,
+           p.hotel_name, p.hotel_address, p.hotel_certainty, p.room_share,
+           p.notes, p.updated_at
+    from public.participants p
+    order by lower(p.pseudo);
+end;
 $$;
 
 -- ---------------------------------------------------------------------
 -- Récupérer sa propre inscription (pseudo + mot de passe)
 -- ---------------------------------------------------------------------
-create or replace function public.get_participant(p_pseudo text, p_password text)
+create or replace function public.get_participant(p_code text, p_pseudo text, p_password text)
 returns jsonb
-language sql
+language plpgsql
 stable
 security definer
 set search_path = public
 as $$
-  select to_jsonb(p) - 'id' - 'password_hash'
+declare
+  v jsonb;
+begin
+  perform public.require_access(p_code);
+  select to_jsonb(p) - 'id' - 'password_hash' into v
   from public.participants p
   where lower(p.pseudo) = lower(trim(p_pseudo))
     and p.password_hash = extensions.crypt(p_password, p.password_hash);
+  return v;
+end;
 $$;
 
 -- ---------------------------------------------------------------------
 -- Créer / mettre à jour son inscription
 -- Un pseudo déjà pris ne peut être modifié qu'avec le bon mot de passe.
 -- ---------------------------------------------------------------------
-create or replace function public.save_participant(p jsonb)
+create or replace function public.save_participant(p_code text, p jsonb)
 returns jsonb
 language plpgsql
 security definer
@@ -114,6 +186,7 @@ declare
   v_hotel_c    text := case when p->>'hotel_certainty'    in ('sur', 'probable', 'incertain') then p->>'hotel_certainty'    end;
   v_existing public.participants;
 begin
+  perform public.require_access(p_code);
   if v_pseudo is null or length(v_pseudo) < 2 or length(v_pseudo) > 64 then
     raise exception 'Pseudo invalide (2 à 64 caractères).';
   end if;
@@ -166,13 +239,14 @@ $$;
 -- ---------------------------------------------------------------------
 -- Supprimer son inscription
 -- ---------------------------------------------------------------------
-create or replace function public.delete_participant(p_pseudo text, p_password text)
+create or replace function public.delete_participant(p_code text, p_pseudo text, p_password text)
 returns boolean
 language plpgsql
 security definer
 set search_path = public
 as $$
 begin
+  perform public.require_access(p_code);
   delete from public.participants p
   where lower(p.pseudo) = lower(trim(p_pseudo))
     and p.password_hash = extensions.crypt(p_password, p.password_hash);
@@ -180,12 +254,21 @@ begin
 end;
 $$;
 
+-- ---------------------------------------------------------------------
 -- Droits d'exécution
-revoke all on function public.list_participants()                from public;
-revoke all on function public.get_participant(text, text)        from public;
-revoke all on function public.save_participant(jsonb)            from public;
-revoke all on function public.delete_participant(text, text)     from public;
-grant execute on function public.list_participants()             to anon, authenticated;
-grant execute on function public.get_participant(text, text)     to anon, authenticated;
-grant execute on function public.save_participant(jsonb)         to anon, authenticated;
-grant execute on function public.delete_participant(text, text)  to anon, authenticated;
+-- (Supabase donne par défaut EXECUTE à anon/authenticated sur les fonctions
+--  de public : on retire explicitement, puis on ne redonne que le nécessaire.)
+-- ---------------------------------------------------------------------
+revoke all on function public.check_access(text)                         from public, anon, authenticated;
+revoke all on function public.require_access(text)                       from public, anon, authenticated;
+revoke all on function public.set_access_code(text)                      from public, anon, authenticated;
+revoke all on function public.list_participants(text)                    from public, anon, authenticated;
+revoke all on function public.get_participant(text, text, text)          from public, anon, authenticated;
+revoke all on function public.save_participant(text, jsonb)              from public, anon, authenticated;
+revoke all on function public.delete_participant(text, text, text)       from public, anon, authenticated;
+
+grant execute on function public.check_access(text)                      to anon, authenticated;
+grant execute on function public.list_participants(text)                 to anon, authenticated;
+grant execute on function public.get_participant(text, text, text)       to anon, authenticated;
+grant execute on function public.save_participant(text, jsonb)           to anon, authenticated;
+grant execute on function public.delete_participant(text, text, text)    to anon, authenticated;

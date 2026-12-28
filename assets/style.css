@@ -91,6 +91,10 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 .check span { display: flex; flex-direction: column; }
 .check small { color: var(--muted); }
 
+/* Code d'accès : tant que le site est verrouillé, le contenu est masqué */
+body.locked main { display: none; }
+.gate { max-width: 480px; margin: 2rem auto; }
+
 /* Niveau de certitude */
 .certainty { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: 0 0 1rem; }
 .certainty-label { color: var(--muted); font-size: .9rem; margin-right: .25rem; }

@@ -237,7 +237,7 @@
   });
 
   // ---------- Au chargement ----------
-  loadSuggestions();
+  DB.requireAccess().then(loadSuggestions);
   const me = JSON.parse(localStorage.getItem(KEY) || "null");
   // On ne garde que le pseudo dans le navigateur, jamais le mot de passe.
   if (me && me.pseudo) {

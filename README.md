@@ -16,8 +16,9 @@ stocker les données. Le site appelle donc directement **[Supabase](https://supa
 
 Sécurité :
 - la table `participants` n'est **pas** accessible directement (RLS activé, aucune policy) ;
-- le site passe uniquement par 4 fonctions SQL (`list_participants`, `get_participant`,
-  `save_participant`, `delete_participant`) ;
+- le site passe uniquement par 5 fonctions SQL (`check_access`, `list_participants`,
+  `get_participant`, `save_participant`, `delete_participant`) ;
+- un **code d'accès partagé**, vérifié par la base, est exigé pour lire ou écrire quoi que ce soit ;
 - les mots de passe sont stockés **chiffrés (bcrypt)**, jamais en clair, et ne sont jamais renvoyés ;
 - pour modifier ou supprimer une inscription, il faut le bon couple **pseudo + mot de passe**.
 
@@ -29,11 +30,18 @@ Sécurité :
 ### 1. Supabase
 1. Crée un compte et un projet sur <https://supabase.com> (région Europe de préférence).
 2. Va dans **SQL Editor → New query**, colle le contenu de `supabase/schema.sql` et clique **Run**.
-3. Va dans **Project Settings → API** (ou **API Keys**) et récupère :
+3. Définis le **code d'accès** partagé (à donner sur le Discord) avec une nouvelle requête :
+   ```sql
+   select public.set_access_code('ton-code');
+   ```
+   Le code n'est jamais écrit dans le dépôt (qui est public) : il est stocké chiffré dans la base.
+   Sans le bon code, la base refuse toute lecture et toute écriture. Il n'est pas sensible
+   à la casse. Pour le changer, relance la même requête : tout le monde devra saisir le nouveau.
+4. Va dans **Project Settings → API** (ou **API Keys**) et récupère :
    - le **Project URL** (`https://xxxx.supabase.co`)
    - la clé **anon** / **publishable** (cette clé est faite pour être publique ;
      ne mets **jamais** la clé `service_role` / `secret` dans le site).
-4. Renseigne-les dans `assets/config.js` :
+5. Renseigne-les dans `assets/config.js` :
    ```js
    supabaseUrl: "https://xxxx.supabase.co",
    supabaseAnonKey: "sb_publishable_…",   // ou l'ancienne clé anon "eyJ…"

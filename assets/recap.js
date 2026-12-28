@@ -264,7 +264,8 @@
     })
   );
 
-  DB.list()
+  DB.requireAccess()
+    .then(() => DB.list())
     .then((rows) => {
       all = rows || [];
       render();

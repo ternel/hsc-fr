@@ -15,8 +15,74 @@
     });
     const text = await res.text();
     const data = text ? JSON.parse(text) : null;
-    if (!res.ok) throw new Error((data && (data.message || data.hint)) || res.statusText);
+    if (!res.ok) {
+      const msg = (data && (data.message || data.hint)) || res.statusText;
+      // Code changé entre-temps : on l'oublie et on redemande
+      if (fn !== "check_access" && /Code d.accès incorrect/.test(msg)) {
+        localStorage.removeItem(CODE_KEY);
+        location.reload();
+      }
+      throw new Error(msg);
+    }
     return data;
+  }
+
+  // ---------- Code d'accès partagé ----------
+  // Vérifié par la base à chaque requête ; on le garde dans le navigateur
+  // pour ne pas le redemander à chaque visite.
+  const CODE_KEY = "hsc30-code";
+  let code = localStorage.getItem(CODE_KEY) || "";
+
+  function unlock() {
+    document.body.classList.remove("locked");
+    const g = document.getElementById("gate");
+    if (g) g.remove();
+  }
+
+  function requireAccess() {
+    if (!online) return Promise.resolve();
+    document.body.classList.add("locked");
+    return new Promise(async (resolve) => {
+      if (code) {
+        try {
+          if (await rpc("check_access", { p_code: code })) { unlock(); return resolve(); }
+        } catch (e) { /* on affiche le formulaire de code */ }
+      }
+      const gate = document.createElement("div");
+      gate.id = "gate";
+      gate.className = "wrap";
+      gate.innerHTML = `
+        <form class="card gate">
+          <h2>🔒 Code d'accès</h2>
+          <p class="muted">Ce site est réservé à la communauté. Le code est donné sur le Discord.</p>
+          <div class="row">
+            <input type="password" id="gate-code" placeholder="Code d'accès" autocomplete="off" required />
+            <button class="btn" type="submit">Entrer</button>
+          </div>
+          <p class="msg err" id="gate-msg"></p>
+        </form>`;
+      document.querySelector(".site-header").after(gate);
+      const input = gate.querySelector("#gate-code");
+      input.focus();
+      gate.querySelector("form").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const msg = gate.querySelector("#gate-msg");
+        msg.textContent = "";
+        try {
+          if (await rpc("check_access", { p_code: input.value })) {
+            code = input.value;
+            localStorage.setItem(CODE_KEY, code);
+            unlock();
+            resolve();
+          } else {
+            msg.textContent = "Code incorrect.";
+            input.select();
+          }
+        } catch (err) {
+          msg.textContent = "Erreur : " + err.message;
+        }
+      });
+    });
   }
 
   // ---------- Mode démo (localStorage) ----------
@@ -57,13 +123,13 @@
   };
 
   const remote = {
-    list: () => rpc("list_participants"),
-    get: (pseudo, password) => rpc("get_participant", { p_pseudo: pseudo, p_password: password }),
-    save: (p) => rpc("save_participant", { p }),
-    remove: (pseudo, password) => rpc("delete_participant", { p_pseudo: pseudo, p_password: password }),
+    list: () => rpc("list_participants", { p_code: code }),
+    get: (pseudo, password) => rpc("get_participant", { p_code: code, p_pseudo: pseudo, p_password: password }),
+    save: (p) => rpc("save_participant", { p_code: code, p }),
+    remove: (pseudo, password) => rpc("delete_participant", { p_code: code, p_pseudo: pseudo, p_password: password }),
   };
 
-  window.HSC_DB = { online, ...(online ? remote : demo) };
+  window.HSC_DB = { online, requireAccess, ...(online ? remote : demo) };
 })();
 
 // Petits utilitaires partagés
