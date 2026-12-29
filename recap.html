@@ -30,35 +30,47 @@
 
     <p class="msg" id="msg"></p>
 
-    <p class="legend muted" id="legend"></p>
-
     <section class="stats" id="stats"></section>
 
-    <section class="card">
-      <h2>📅 Présence</h2>
+    <nav class="subnav" aria-label="Sections">
+      <a href="#s-presence">📅 Présence</a>
+      <a href="#s-carpool">🚗 Covoiturage</a>
+      <a href="#s-trips">🧳 Trajets</a>
+      <a href="#s-hotels">🏨 Hébergement</a>
+      <a href="#s-notes">💬 Remarques</a>
+    </nav>
+
+    <section class="card" id="s-presence">
+      <div class="card-head">
+        <h2>📅 Présence</h2>
+        <p class="legend muted" id="legend"></p>
+      </div>
       <div class="table-wrap"><table id="presence" class="presence"></table></div>
     </section>
 
-    <section class="card">
+    <section class="card" id="s-carpool">
       <h2>🚗 Covoiturage</h2>
       <div id="carpool"></div>
     </section>
 
-    <section class="card">
-      <h2>🧳 Trajets</h2>
-      <div class="tabs" role="tablist">
-        <button class="tab active" data-leg="outbound">Aller</button>
-        <button class="tab" data-leg="return_trip">Retour</button>
+    <section class="card" id="s-trips">
+      <div class="card-head">
+        <h2>🧳 Trajets</h2>
+        <div class="tabs" role="tablist">
+          <button class="tab active" data-leg="outbound">Aller</button>
+          <button class="tab" data-leg="return_trip">Retour</button>
+        </div>
       </div>
+      <div class="chips" id="trip-filters"></div>
       <div id="trips"></div>
     </section>
 
-    <section class="card">
+    <section class="card" id="s-hotels">
       <h2>🏨 Hébergement</h2>
       <div id="hotels"></div>
     </section>
 
-    <section class="card">
+    <section class="card" id="s-notes">
       <h2>💬 Remarques</h2>
       <div id="notes"></div>
     </section>

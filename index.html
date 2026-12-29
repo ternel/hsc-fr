@@ -23,8 +23,8 @@
   </header>
 
   <main class="wrap">
-    <section class="card" id="lookup">
-      <h2>Déjà inscrit·e ?</h2>
+    <details class="card" id="lookup">
+      <summary><h2>✏️ Déjà inscrit·e ? Modifier mon inscription</h2></summary>
       <p class="muted">Entre ton pseudo et ton mot de passe pour retrouver et modifier ton inscription.</p>
       <div class="row">
         <input id="lk-pseudo" placeholder="Pseudo Discord" autocomplete="username" />
@@ -32,7 +32,7 @@
         <button type="button" class="btn secondary" id="lk-btn">Retrouver</button>
       </div>
       <p class="msg" id="lk-msg"></p>
-    </section>
+    </details>
 
     <form id="form" class="stack" novalidate>
       <section class="card">
@@ -71,11 +71,11 @@
         <h2>🏨 Hébergement</h2>
         <div class="certainty" data-name="hotel_certainty"></div>
         <div class="hotel-tip">
-          <p><b>🏨 Hôtels proposés par TaKeTV</b> — à environ 15 min du lieu, avec des <b>navettes</b> prévues jusqu'à la HSC :</p>
+          <p><b>Hôtels proposés par TaKeTV</b> — à environ 15 min du lieu, avec des <b>navettes 🚐</b> jusqu'à la HSC.
+            <span class="muted">Clique pour sélectionner, ou indique un autre logement plus bas.</span></p>
           <div class="hotel-picks" id="hotel-picks"></div>
-          <small class="muted">Clique sur un hôtel pour le sélectionner (ou indique un autre logement ci-dessous).</small>
         </div>
-        <div class="grid">
+        <div class="grid grid-2">
           <label>Hôtel / logement
             <input name="hotel_name" list="hotels-list" placeholder="ex. Hotel X Neuss, Airbnb, chez un pote…" />
             <small>Les hôtels déjà indiqués par les autres sont proposés.</small>

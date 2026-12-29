@@ -104,10 +104,10 @@
   const hotelInput = form.hotel_name;
   $("#hotel-picks").innerHTML = (C.hotels || [])
     .map(
-      (h) => `<span class="hotel-pick">
-        <button type="button" class="oc-pick" data-hotel="${esc(h)}">${esc(h)}</button>
-        <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(h)}" target="_blank" rel="noopener" title="Voir sur la carte">carte ↗</a>
-      </span>`
+      (h) => `<div class="hotel-pick">
+        <button type="button" class="oc-pick" data-hotel="${esc(h)}">🏨 ${esc(h)}</button>
+        <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(h)}" target="_blank" rel="noopener" title="Voir ${esc(h)} sur la carte">carte ↗</a>
+      </div>`
     )
     .join("");
   const syncPicks = () =>
@@ -123,18 +123,27 @@
   hotelInput.addEventListener("input", syncPicks);
 
   // ---------- Niveaux de certitude ----------
+  const NO_CERT = "Indique à quel point c'est sûr (facultatif).";
   $$(".certainty").forEach((box) => {
     box.innerHTML =
-      `<span class="certainty-label">Niveau de certitude :</span>` +
+      `<span class="certainty-label">Niveau de certitude</span>
+       <div class="seg">` +
       Object.entries(CERTAINTY)
         .map(
           ([v, c]) => `<label class="cert-opt cert-${v}" title="${esc(c.hint)}">
             <input type="radio" name="${esc(box.dataset.name)}" value="${v}" />
-            <span>${c.icon} ${esc(c.label)}<small>${esc(c.hint)}</small></span>
+            <span>${c.icon} ${esc(c.label)}</span>
           </label>`
         )
-        .join("");
+        .join("") +
+      `</div><small class="certainty-hint">${NO_CERT}</small>`;
+    box.addEventListener("change", () => updateCertHint(box));
   });
+  // Affiche l'explication du niveau choisi sous les boutons
+  function updateCertHint(box) {
+    const v = $("input:checked", box)?.value;
+    $(".certainty-hint", box).textContent = v ? `${CERTAINTY[v].icon} ${CERTAINTY[v].hint}` : NO_CERT;
+  }
   // Par défaut, le retour reprend le moyen de l'aller
   $('[name="outbound.transport"]').addEventListener("change", (e) => {
     const r = $('[name="return_trip.transport"]');
@@ -176,6 +185,7 @@
     updateTrip("outbound");
     updateTrip("return_trip");
     syncPicks();
+    $$(".certainty").forEach(updateCertHint);
   }
 
   // ---------- Messages ----------
@@ -259,6 +269,8 @@
       form.reset();
       updateTrip("outbound");
       updateTrip("return_trip");
+      syncPicks();
+      $$(".certainty").forEach(updateCertHint);
       $("#del-btn").hidden = true;
       say("#msg", "Inscription supprimée.");
     } catch (err) {
@@ -271,6 +283,7 @@
   const me = JSON.parse(localStorage.getItem(KEY) || "null");
   // On ne garde que le pseudo dans le navigateur, jamais le mot de passe.
   if (me && me.pseudo) {
+    $("#lookup").open = true;
     $("#lk-pseudo").value = me.pseudo;
     if (me.email) localStorage.setItem(KEY, JSON.stringify({ pseudo: me.pseudo }));
   }
