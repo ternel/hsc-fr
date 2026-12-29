@@ -19,6 +19,9 @@ Sécurité :
 - le site passe uniquement par 5 fonctions SQL (`check_access`, `list_participants`,
   `get_participant`, `save_participant`, `delete_participant`) ;
 - un **code d'accès partagé**, vérifié par la base, est exigé pour lire ou écrire quoi que ce soit ;
+- la base **vérifie et nettoie** tout ce qui est enregistré (champs connus, formats, longueurs) ;
+- les pages échappent tout texte saisi, ont une **Content-Security-Policy** stricte (aucun script
+  externe ni inline), et l'export CSV neutralise les formules (`=`, `+`, `-`, `@`) ;
 - les mots de passe sont stockés **chiffrés (bcrypt)**, jamais en clair, et ne sont jamais renvoyés ;
 - pour modifier ou supprimer une inscription, il faut le bon couple **pseudo + mot de passe**.
 

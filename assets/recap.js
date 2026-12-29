@@ -12,11 +12,15 @@
   const fmtDate = (iso) =>
     iso ? new Date(iso + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" }) : "";
   const norm = (s) => String(s || "").trim().toLowerCase();
-  const tIcon = (t) => (TRANSPORTS[t] || {}).icon || "";
-  const tLabel = (t) => (TRANSPORTS[t] || {}).label || "—";
+  // Recherche sûre : seules les clés propres comptent (pas "toString", "__proto__", …)
+  const pick = (obj, k) => (typeof k === "string" && Object.hasOwn(obj, k) ? obj[k] : null);
+  const tIcon = (t) => pick(TRANSPORTS, t)?.icon || "";
+  const tLabel = (t) => pick(TRANSPORTS, t)?.label || "—";
   // Icône de certitude compacte (tableaux, listes)
-  const certIcon = (c) =>
-    CERTAINTY[c] ? ` <span class="cert-icon" title="${esc(CERTAINTY[c].label + " : " + CERTAINTY[c].hint)}">${CERTAINTY[c].icon}</span>` : "";
+  const certIcon = (c) => {
+    const x = pick(CERTAINTY, c);
+    return x ? ` <span class="cert-icon" title="${esc(x.label + " : " + x.hint)}">${esc(x.icon)}</span>` : "";
+  };
 
   function mapsLink(trip, isReturn) {
     const venue = `${C.event.venue}, ${C.event.address}`;
@@ -37,8 +41,8 @@
   // ---------- Stats ----------
   function renderStats(rows) {
     const seats = rows.reduce((n, r) => n + (r.outbound?.transport === "voiture" ? Number(r.outbound.seats) || 0 : 0), 0);
-    const byT = {};
-    rows.forEach((r) => r.outbound?.transport && (byT[r.outbound.transport] = (byT[r.outbound.transport] || 0) + 1));
+    const byT = new Map();
+    rows.forEach((r) => pick(TRANSPORTS, r.outbound?.transport) && byT.set(r.outbound.transport, (byT.get(r.outbound.transport) || 0) + 1));
     const hotels = new Set(rows.map((r) => norm(r.hotel_name)).filter(Boolean)).size;
     const peak = C.days.map((d) => rows.filter((r) => (r.days || []).includes(d.id)).length);
     const max = Math.max(0, ...peak);
@@ -48,7 +52,7 @@
       stat(max, "max. le même jour") +
       stat(hotels, "logements différents") +
       stat(seats, "places libres en voiture (aller)") +
-      Object.entries(byT).map(([t, n]) => stat(`${tIcon(t)} ${n}`, tLabel(t).toLowerCase())).join("");
+      [...byT].map(([t, n]) => stat(`${tIcon(t)} ${n}`, tLabel(t).toLowerCase())).join("");
   }
 
   // ---------- Présence ----------
@@ -124,16 +128,20 @@
   // ---------- Trajets ----------
   function renderTrips(rows) {
     const isReturn = leg === "return_trip";
-    const withTrip = rows.filter((r) => r[leg]?.transport);
-    const without = rows.filter((r) => !r[leg]?.transport);
+    const withTrip = rows.filter((r) => pick(TRANSPORTS, r[leg]?.transport));
+    const without = rows.filter((r) => !pick(TRANSPORTS, r[leg]?.transport));
     // tri par date puis heure
     withTrip.sort((a, b) => `${a[leg].date || "9"}${a[leg].dep_time || ""}`.localeCompare(`${b[leg].date || "9"}${b[leg].dep_time || ""}`));
-    const groups = {};
-    withTrip.forEach((r) => (groups[r[leg].transport] ||= []).push(r));
+    const groups = new Map();
+    withTrip.forEach((r) => {
+      const t = r[leg].transport;
+      if (!groups.has(t)) groups.set(t, []);
+      groups.get(t).push(r);
+    });
     let html = Object.keys(TRANSPORTS)
-      .filter((t) => groups[t])
+      .filter((t) => groups.has(t))
       .map((t) => {
-        const rowsHtml = groups[t]
+        const rowsHtml = groups.get(t)
           .map((r) => {
             const x = r[leg];
             const details = [
@@ -153,7 +161,7 @@
             </tr>`;
           })
           .join("");
-        return `<h3>${tIcon(t)} ${esc(tLabel(t))} <span class="muted">(${groups[t].length})</span></h3>
+        return `<h3>${tIcon(t)} ${esc(tLabel(t))} <span class="muted">(${groups.get(t).length})</span></h3>
           <div class="table-wrap"><table class="trips"><thead><tr><th>Pseudo</th><th>Date</th><th>Départ</th><th>Arrivée</th><th>Détails</th></tr></thead><tbody>${rowsHtml}</tbody></table></div>`;
       })
       .join("");
@@ -221,7 +229,14 @@
 
   // ---------- Export CSV ----------
   function exportCsv() {
-    const certTxt = (c) => (CERTAINTY[c] ? CERTAINTY[c].label : "");
+    const certTxt = (c) => pick(CERTAINTY, c)?.label || "";
+    // Anti-injection de formules (Excel, LibreOffice) : une cellule qui commence
+    // par = + - @ ou une tabulation est préfixée par une apostrophe.
+    const cell = (v) => {
+      let s = String(v ?? "");
+      if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+      return `"${s.replace(/"/g, '""')}"`;
+    };
     const tripCols = ["certainty", "transport", "date", "from", "dep_time", "to", "arr_time", "number", "via", "seats", "driver", "transfer", "notes"];
     const tripVal = (t, c) => (c === "transport" ? tLabel(t?.[c]) : c === "certainty" ? certTxt(t?.[c]) : t?.[c] ?? "");
     const header = [
@@ -243,7 +258,7 @@
       r.hotel_name || "", r.hotel_address || "", certTxt(r.hotel_certainty), r.room_share ? "oui" : "", r.notes || "",
     ]);
     const csv = [header, ...lines]
-      .map((l) => l.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(";"))
+      .map((l) => l.map(cell).join(";"))
       .join("\r\n");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" }));
