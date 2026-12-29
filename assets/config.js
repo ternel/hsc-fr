@@ -21,6 +21,14 @@ window.HSC_CONFIG = {
     website: "https://homestorycup.com/",
   },
 
+  // Hôtels proposés par TaKeTV (~15 min du lieu, navettes prévues)
+  hotels: [
+    "TRIP INN Hotel Düsseldorf-Neuss",
+    "ibis Styles Neuss",
+    "Best Western Comfort Business Hotel",
+    "Dorint Kongresshotel Düsseldorf Neuss",
+  ],
+
   // Dates acceptées pour les trajets aller / retour
   tripDates: { min: "2027-04-05", max: "2027-04-14" },
 

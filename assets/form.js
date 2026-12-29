@@ -71,7 +71,14 @@
         </label>
       </div>`;
     const sel = $(`[name="${n("transport")}"]`);
-    sel.addEventListener("change", () => updateTrip(key));
+    sel.addEventListener("change", () => {
+      updateTrip(key);
+      // En train : Neuss pré-rempli (arrivée à l'aller, départ au retour) si le champ est vide
+      if (sel.value === "train") {
+        const f = $(`[name="${n(key === "outbound" ? "to" : "from")}"]`);
+        if (!f.value.trim()) f.value = "Neuss";
+      }
+    });
   }
 
   function updateTrip(key) {
@@ -93,6 +100,28 @@
   renderTrip("outbound");
   renderTrip("return_trip");
 
+  // ---------- Hôtels proposés par TaKeTV ----------
+  const hotelInput = form.hotel_name;
+  $("#hotel-picks").innerHTML = (C.hotels || [])
+    .map(
+      (h) => `<span class="hotel-pick">
+        <button type="button" class="oc-pick" data-hotel="${esc(h)}">${esc(h)}</button>
+        <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(h)}" target="_blank" rel="noopener" title="Voir sur la carte">carte ↗</a>
+      </span>`
+    )
+    .join("");
+  const syncPicks = () =>
+    $$("#hotel-picks [data-hotel]").forEach((b) =>
+      b.setAttribute("aria-pressed", String(b.dataset.hotel.toLowerCase() === hotelInput.value.trim().toLowerCase()))
+    );
+  $$("#hotel-picks [data-hotel]").forEach((b) =>
+    b.addEventListener("click", () => {
+      hotelInput.value = b.dataset.hotel;
+      syncPicks();
+    })
+  );
+  hotelInput.addEventListener("input", syncPicks);
+
   // ---------- Niveaux de certitude ----------
   $$(".certainty").forEach((box) => {
     box.innerHTML =
@@ -109,7 +138,7 @@
   // Par défaut, le retour reprend le moyen de l'aller
   $('[name="outbound.transport"]').addEventListener("change", (e) => {
     const r = $('[name="return_trip.transport"]');
-    if (!r.value) { r.value = e.target.value; updateTrip("return_trip"); }
+    if (!r.value) { r.value = e.target.value; r.dispatchEvent(new Event("change")); }
   });
 
   // ---------- Lecture / écriture du formulaire ----------
@@ -146,6 +175,7 @@
     }
     updateTrip("outbound");
     updateTrip("return_trip");
+    syncPicks();
   }
 
   // ---------- Messages ----------
@@ -159,7 +189,7 @@
   async function loadSuggestions() {
     try {
       const rows = await DB.list();
-      const hotels = [...new Set(rows.map((r) => r.hotel_name).filter(Boolean))].sort();
+      const hotels = [...new Set([...(C.hotels || []), ...rows.map((r) => r.hotel_name).filter(Boolean)])].sort();
       $("#hotels-list").innerHTML = hotels.map((h) => `<option value="${esc(h)}">`).join("");
       const drivers = rows.filter((r) => r.outbound?.transport === "voiture" || r.return_trip?.transport === "voiture");
       $("#drivers-list").innerHTML = drivers.map((r) => `<option value="${esc(r.pseudo)}">`).join("");

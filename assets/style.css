@@ -95,6 +95,16 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 body.locked main { display: none; }
 .gate { max-width: 480px; margin: 2rem auto; }
 
+/* Hôtels proposés */
+.hotel-tip { background: var(--bg2); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 8px; padding: .75rem 1rem; margin-bottom: 1rem; }
+.hotel-tip p { margin: 0 0 .6rem; }
+.hotel-picks { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .5rem; }
+.hotel-pick { display: inline-flex; align-items: center; gap: .4rem; }
+.hotel-pick a { font-size: .8rem; }
+.oc-pick { font: inherit; font-size: .9rem; cursor: pointer; color: var(--fg); background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: .3rem .8rem; }
+.oc-pick:hover { border-color: var(--accent); }
+.oc-pick[aria-pressed="true"] { border-color: var(--accent); background: #173064; }
+
 /* Niveau de certitude */
 .certainty { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: 0 0 1rem; }
 .certainty-label { color: var(--muted); font-size: .9rem; margin-right: .25rem; }
